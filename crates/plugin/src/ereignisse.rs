@@ -23,6 +23,12 @@ impl EventHandler<InventoryClickEvent> for MenueKlick {
             return;
         };
         let name = daten.player.get_name();
+        crate::protokoll::info(&format!(
+            "DEBUG click-event slot {} fenster {:?} menue {:?}",
+            daten.slot,
+            daten.window_type.is_some(),
+            mit(|z| z.menues.get(&name).map(|m| (m.seite, m.erwartete_schliessungen)))
+        ));
         let Some(seite) = mit(|z| z.menues.get(&name).map(|m| m.seite)) else {
             return;
         };

@@ -81,13 +81,18 @@ pub async fn oeffne(spieler: &Player, seite: Seite) {
     let name = spieler.get_name();
 
     // Ist das Menü schon offen, nur die Items austauschen – Mauszeiger bleibt, wo er ist
-    let offen = mit(|z| z.menues.contains_key(&name)) && spieler.has_open_inventory();
+    let im_zustand = mit(|z| z.menues.contains_key(&name));
+    let fenster = spieler.has_open_inventory();
+    let gemerkt = inventare(|i| i.contains_key(&name));
+    crate::protokoll::info(&format!("DEBUG oeffne {seite:?}: menue={im_zustand} fenster={fenster} inventar={gemerkt}"));
+    let offen = im_zustand && fenster;
     if offen {
         if let Some((_, inventar)) = inventare(|i| i.remove(&name)) {
             let mut neu: HashMap<u32, pumpkin_plugin_api::ItemStack> = items(seite).await.into_iter().collect();
             for slot in 0..54 {
                 inventar.set_item(slot, neu.remove(&slot)).await;
             }
+            crate::protokoll::info(&format!("DEBUG ausgetauscht, Slot 13 belegt: {}", inventar.get_item(13).is_some()));
             mit(|z| {
                 if let Some(m) = z.menues.get_mut(&name) {
                     m.seite = seite;
@@ -183,6 +188,7 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
 
 /// Führt einen Menü-Klick aus (läuft einen Tick nach dem Klick).
 pub async fn klick(server: &Server, spieler: &Player, seite: Seite, slot: u32, art: ClickType) {
+    crate::protokoll::info(&format!("DEBUG klick {seite:?} slot {slot}"));
     // Sicherheitsnetz: Rechte bei jedem Klick erneut prüfen
     if !spieler.has_permission("bameminigames:admin".to_string()).await {
         spieler.close_inventory().await;
