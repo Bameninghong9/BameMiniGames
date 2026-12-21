@@ -50,6 +50,9 @@ aber **leer** – ihr Inhalt ist weg. Farbrausch also nur in einer Minispiel-Wel
 
 Die aktuellen Werte stehen im Namen und in der Beschreibung der Knöpfe. Items lassen sich nicht herausnehmen.
 
+> Im **Zuschauermodus** (Spectator) reagiert das Menü nicht: Pumpkin gibt Klicks von Zuschauern
+> nicht an Plugins weiter. Vorher `/gamemode creative` oder `survival`.
+
 ### Zeiten eingeben
 
 Nach einem Klick auf Intervall oder Suchzeit öffnet sich ein Eingabefenster. Wert eintippen, **OK**
