@@ -48,7 +48,6 @@ impl EventHandler<InventoryClickEvent> for MenueKlick {
             let Some(spieler) = server.get_player_by_name(&name) else {
                 return;
             };
-            crate::protokoll::info(&format!("[Test] Klick wird ausgeführt: Slot {slot}"));
             menue::klick(&server, &spieler, seite, slot, art).await;
         });
     }
@@ -62,7 +61,6 @@ impl EventHandler<InventoryCloseEvent> for MenueSchliessen {
             return;
         };
         let name = daten.player.get_name();
-        crate::protokoll::info(&format!("[Test] Fenster geschlossen von {name}: {:?}", daten.window_type));
         mit(|z| {
             if let Some(menue) = z.menues.get_mut(&name) {
                 if menue.erwartete_schliessungen > 0 {

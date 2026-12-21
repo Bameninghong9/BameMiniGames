@@ -81,7 +81,6 @@ pub async fn oeffne(spieler: &Player, seite: Seite) {
             + u32::from(schliesst_altes);
         z.menues.insert(name, OffenesMenue { seite, erwartete_schliessungen: erwartet });
     });
-    crate::protokoll::info(&format!("[Test] Menü {seite:?} wird geöffnet"));
     spieler.open_gui(gui).await;
 }
 
@@ -201,7 +200,6 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
 pub async fn klick(server: &Server, spieler: &Player, seite: Seite, slot: u32, art: ClickType) {
     // Sicherheitsnetz: Rechte bei jedem Klick erneut prüfen
     if !spieler.has_permission("bameminigames:admin".to_string()).await {
-        crate::protokoll::info("[Test] Klick abgelehnt: kein Recht bameminigames:admin");
         spieler.close_inventory().await;
         return;
     }

@@ -1,10 +1,11 @@
 //! Gemeinsamer Zustand des Plugins.
 //!
-//! Die WASM-Komponente läuft in einem einzigen Thread, daher genügt ein `thread_local`
-//! mit `RefCell`. **Regel:** [`mit`] nie über ein `.await` hinweg halten – immer erst die
+//! Achtung: Kein `thread_local`! Unter wasm32-wasip3 bekommt jede Aufgabe (Befehl, Event,
+//! Scheduler) ihren eigenen Thread-Speicher, der Zustand ginge zwischen ihnen verloren.
+//! Deshalb ein globales `static` mit `Mutex`. **Regel:** [`mit`] nie über ein `.await` hinweg halten – immer erst die
 //! benötigten Werte herauskopieren, dann awaiten.
 
-use std::cell::RefCell;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bameminigames_kern::einstellungen::Einstellungen;
@@ -83,11 +84,9 @@ pub struct Zustand {
     pub nachpruef_aufgabe: Option<u32>,
 }
 
-thread_local! {
-    static ZUSTAND: RefCell<Zustand> = RefCell::new(Zustand::default());
-}
+static ZUSTAND: LazyLock<Mutex<Zustand>> = LazyLock::new(|| Mutex::new(Zustand::default()));
 
 /// Kurzer, synchroner Zugriff auf den Zustand. Nicht über `.await` halten!
 pub fn mit<R>(f: impl FnOnce(&mut Zustand) -> R) -> R {
-    ZUSTAND.with(|z| f(&mut z.borrow_mut()))
+    f(&mut ZUSTAND.lock().unwrap_or_else(PoisonError::into_inner))
 }
