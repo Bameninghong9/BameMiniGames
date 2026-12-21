@@ -14,7 +14,10 @@ use bameminigames_kern::farben::Farbe;
 use bameminigames_kern::zeit::formatiere_dauer;
 use pumpkin_plugin_api::common::{ClickType, NamedColor};
 use pumpkin_plugin_api::gui::Gui;
-use pumpkin_plugin_api::{Player, Screen, Server, TextComponent};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use pumpkin_plugin_api::{Inventory, Player, Screen, Server, TextComponent};
 
 use crate::anzeige::{self, benannt, icon, rgb};
 use crate::zustand::{EingabeZiel, OffenesMenue, Seite, mit};
@@ -56,27 +59,61 @@ fn titel(seite: Seite) -> TextComponent {
     }
 }
 
-/// Öffnet (oder aktualisiert) eine Menüseite.
+/// Inhalt der gerade offenen Menüfenster je Spieler. Pumpkin schickt Änderungen daran jeden Tick
+/// an den Client – so wird das Menü aktualisiert, ohne es neu zu öffnen (Neu-Öffnen setzt den
+/// Mauszeiger in die Mitte zurück).
+static INVENTARE: LazyLock<Mutex<HashMap<String, (Seite, Inventory)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn inventare<R>(f: impl FnOnce(&mut HashMap<String, (Seite, Inventory)>) -> R) -> R {
+    f(&mut INVENTARE.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Vergisst das Fenster eines Spielers (beim Schließen oder Verlassen).
+pub fn vergiss(name: &str) {
+    inventare(|i| i.remove(name));
+}
+
+async fn items(seite: Seite) -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
+    match seite {
+        Seite::Start => start_items().await,
+        Seite::Farbrausch => farbrausch_items().await,
+    }
+}
+
+/// Öffnet eine Menüseite – oder aktualisiert sie, wenn sie schon offen ist.
 pub async fn oeffne(spieler: &Player, seite: Seite) {
+    let name = spieler.get_name();
+
+    // Dieselbe Seite ist schon offen: nur die Items austauschen, Mauszeiger bleibt, wo er ist
+    let offen = mit(|z| z.menues.get(&name).map(|m| m.seite)) == Some(seite) && spieler.has_open_inventory();
+    if offen {
+        if let Some((s, inventar)) = inventare(|i| i.remove(&name)) {
+            if s == seite {
+                for (slot, stack) in items(seite).await {
+                    inventar.set_item(slot, Some(stack)).await;
+                }
+                inventare(|i| i.insert(name, (s, inventar)));
+                return;
+            }
+        }
+    }
+
     let gui = Gui::new(screen(seite), titel(seite));
     gui.set_allow_grab_items(false).await;
     gui.set_allow_put_items(false).await;
-    let items = match seite {
-        Seite::Start => start_items().await,
-        Seite::Farbrausch => farbrausch_items().await,
-    };
-    for (slot, stack) in items {
+    for (slot, stack) in items(seite).await {
         gui.set_item(slot, stack).await;
     }
+    let inventar = gui.get_inventory().await;
 
-    let name = spieler.get_name();
     // Ist schon ein Fenster offen, schließt Pumpkin es beim Öffnen – dieses Close-Event ignorieren
     let schliesst_altes = spieler.has_open_inventory();
     mit(|z| {
         let erwartet = z.menues.get(&name).map_or(0, |m| m.erwartete_schliessungen)
             + u32::from(schliesst_altes);
-        z.menues.insert(name, OffenesMenue { seite, erwartete_schliessungen: erwartet });
+        z.menues.insert(name.clone(), OffenesMenue { seite, erwartete_schliessungen: erwartet });
     });
+    inventare(|i| i.insert(name, (seite, inventar)));
     spieler.open_gui(gui).await;
 }
 

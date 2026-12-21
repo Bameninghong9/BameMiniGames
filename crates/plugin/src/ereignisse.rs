@@ -65,6 +65,9 @@ impl EventHandler<InventoryCloseEvent> for MenueSchliessen {
                 }
             }
         });
+        if mit(|z| !z.menues.contains_key(&name)) {
+            menue::vergiss(&name);
+        }
     }
 }
 
@@ -142,6 +145,7 @@ impl EventHandler<PlayerLeaveEvent> for Verlassen {
             z.menues.remove(&name);
             z.eingaben.remove(&name);
         });
+        menue::vergiss(&name);
     }
 }
 

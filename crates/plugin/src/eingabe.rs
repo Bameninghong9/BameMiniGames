@@ -23,6 +23,7 @@ use crate::zustand::{EingabeZiel, Seite, mit};
 /// Startet die Eingabe: Menü zu, Dialog schicken, Chat-Hinweis.
 pub async fn starte(server: &Server, spieler: &Player, ziel: EingabeZiel) {
     let name = spieler.get_name();
+    menue::vergiss(&name);
     let aktuell = mit(|z| {
         z.menues.remove(&name);
         z.eingaben.insert(name.clone(), ziel);
@@ -34,18 +35,14 @@ pub async fn starte(server: &Server, spieler: &Player, ziel: EingabeZiel) {
     });
     spieler.close_inventory().await;
 
-    let beschreibung = match ziel {
-        EingabeZiel::Intervall => format!(
-            "Wie oft eine Farbe gerollt wird. Aktuell: {aktuell}. Erlaubt: 30s, 3m, 1h, 1m30s. Muss länger als die Suchzeit sein."
-        ),
-        EingabeZiel::Suchzeit => format!(
-            "Wie lange man Zeit hat, auf die Farbe zu gehen. Aktuell: {aktuell}. Erlaubt: 30s, 3m, 1h, 1m30s. Mindestens 1s."
-        ),
+    let zweite = format!("Aktuell: {aktuell}  -  z. B. 30s, 3m, 1h");
+    let erste = match ziel {
+        EingabeZiel::Intervall => "Wie oft eine Farbe gerollt wird.",
+        EingabeZiel::Suchzeit => "Zeit, um auf die Farbe zu gehen.",
     };
     let snbt = eingabe_dialog_snbt(
-        &format!("Farbrausch – {}", ziel.anzeigename()),
-        &beschreibung,
-        ziel.anzeigename(),
+        &format!("{} eingeben", ziel.anzeigename()),
+        [erste, &zweite],
         &aktuell,
         ziel.kennung(),
     );

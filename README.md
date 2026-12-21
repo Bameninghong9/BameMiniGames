@@ -13,11 +13,12 @@ Farbrausch gilt für **alle, die auf dem Server sind**. Man muss sich nicht anme
 2. Alle sehen einen großen Titel in der Farbe (z. B. **GRÜN**) und in der Actionbar einen Countdown
    für die **Suchzeit**. Die letzten 3 Sekunden ticken mit Ton.
 3. Ist die Zeit um, verschwinden **um jeden Spieler herum** alle Blöcke, die nicht zur Farbe passen:
-   in den 2×2 Chunks (32×32 Blöcke), in denen er steht, die 6 Schichten unter seinen Füßen.
+   in den 2×2 Chunks (32×32 Blöcke), in denen er steht, **alles** von ganz oben bis 48 Blöcke
+   unter seinen Füßen – Wasser, Lava und Grundgestein eingeschlossen.
 4. Nach 3 Sekunden sind alle Blöcke wieder genau so da wie vorher.
 
-Nie entfernt werden Blöcke mit Inhalt (Kisten, Fässer, Öfen, Trichter, Schilder, Betten …),
-Flüssigkeiten, Portale und Grundgestein. Ihr Inhalt ginge beim Zurücksetzen sonst verloren.
+**Achtung:** Auch Kisten, Fässer, Öfen usw. verschwinden. Beim Zurücksetzen kommen sie wieder,
+aber **leer** – ihr Inhalt ist weg. Farbrausch also nur in einer Minispiel-Welt spielen.
 
 ## Befehle
 

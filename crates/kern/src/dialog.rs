@@ -29,6 +29,8 @@ pub fn snbt_text(text: &str) -> String {
             '\\' => aus.push_str("\\\\"),
             '"' => aus.push_str("\\\""),
             '\n' => aus.push_str("\\n"),
+            // Grafik- und Abstandszeichen (Private Use Area) sicher als \uXXXX schreiben
+            c if ('\u{E000}'..='\u{F8FF}').contains(&c) => aus.push_str(&format!("\\u{:04X}", c as u32)),
             c => aus.push(c),
         }
     }
@@ -36,22 +38,110 @@ pub fn snbt_text(text: &str) -> String {
     aus
 }
 
-/// Baut einen Dialog mit einem Textfeld und den Knöpfen „Speichern“ und „Abbrechen“.
+/// Schrift mit den Dialog-Grafiken (aus dem Texturenpack, siehe `grafik/erzeuge.py`).
+pub const SCHRIFT: &str = "bameminigames:dialog";
+const TAFEL: char = '\u{E100}';
+const KNOPF_OK: char = '\u{E101}';
+const KNOPF_ABBRECHEN: char = '\u{E102}';
+/// Breite (Vorschub) der Tafel-Grafik: 240 Pixel + 1.
+const TAFEL_BREITE: i32 = 241;
+/// Vorschub der Knopf-Grafiken: 145 Pixel + 1 – passt genau in einen 150 breiten Knopf, ohne
+/// dass Minecraft den Text scrollen lässt.
+const KNOPF_BREITE: i32 = 146;
+
+/// Pixelbreite eines Textes in der Standardschrift (inklusive 1 Pixel Abstand je Zeichen).
+pub fn textbreite(text: &str, fett: bool) -> i32 {
+    text.chars()
+        .map(|c| {
+            let w = match c {
+                ' ' | 'I' | 't' | '[' | ']' | '(' | ')' | '"' | '*' => 4,
+                '.' | ',' | ':' | ';' | '!' | 'i' | '|' | '\'' => 2,
+                'l' | '`' => 3,
+                'k' | 'f' | '<' | '>' | '{' | '}' => 5,
+                '@' | '~' => 7,
+                _ => 6,
+            };
+            w + i32::from(fett)
+        })
+        .sum()
+}
+
+/// Leerraum mit beliebiger Breite (auch negativ) aus den Abstandszeichen der Dialog-Schrift.
+pub fn abstand(pixel: i32) -> String {
+    let basis = if pixel < 0 { 0xF111 } else { 0xF101 };
+    let mut rest = pixel.unsigned_abs();
+    let mut aus = String::new();
+    while rest > 0 {
+        let bit = (31 - rest.leading_zeros()).min(7);
+        aus.push(char::from_u32(basis + bit).unwrap_or(' '));
+        rest -= 1 << bit;
+    }
+    aus
+}
+
+fn teil_schrift(text: &str) -> String {
+    format!("{{text:{},font:\"{SCHRIFT}\"}}", snbt_text(text))
+}
+
+fn teil_text(text: &str, farbe: &str, fett: bool) -> String {
+    let fett = if fett { ",bold:1b" } else { "" };
+    format!("{{text:{},color:\"{farbe}\"{fett}}}", snbt_text(text))
+}
+
+/// Eine Zeile, die genau `breite` Pixel breit ist und den Text darin mittig zeigt. So sieht sie
+/// gleich aus, egal ob Minecraft die Zeile zentriert oder links ausrichtet.
+fn mittig(breite: i32, text: &str, farbe: &str, fett: bool) -> Vec<String> {
+    let w = textbreite(text, fett);
+    let links = ((breite - w) / 2).max(0);
+    let rechts = (breite - w - links).max(0);
+    vec![teil_schrift(&abstand(links)), teil_text(text, farbe, fett), teil_schrift(&abstand(rechts))]
+}
+
+fn zusammen(teile: Vec<String>) -> String {
+    format!("{{text:\"\",extra:[{}]}}", teile.join(","))
+}
+
+/// Knopf-Beschriftung: farbige Grafik über dem ganzen Knopf, Text mittig darauf.
+fn knopf(grafik: char, text: &str) -> String {
+    let w = textbreite(text, true);
+    // Nach der Grafik steht der Cursor bei KNOPF_BREITE: zurück zur Textmitte, Text, wieder ans Ende
+    let zurueck = (KNOPF_BREITE + w) / 2;
+    zusammen(vec![
+        teil_schrift(&grafik.to_string()),
+        teil_schrift(&abstand(-zurueck)),
+        teil_text(text, "white", true),
+        teil_schrift(&abstand(zurueck - w)),
+    ])
+}
+
+/// Baut das Eingabefenster: Metalltafel mit Überschrift und zwei Zeilen Text, darunter das
+/// Textfeld und die Knöpfe „Speichern“ (grün) und „Abbrechen“ (rot).
 ///
 /// `ziel` landet in der Aktions-ID (`bameminigames:eingabe/<ziel>`) und sagt dem Plugin,
 /// welche Einstellung gemeint ist.
-pub fn eingabe_dialog_snbt(titel: &str, beschreibung: &str, feldname: &str, startwert: &str, ziel: &str) -> String {
+pub fn eingabe_dialog_snbt(ueberschrift: &str, zeilen: [&str; 2], startwert: &str, ziel: &str) -> String {
+    let b = TAFEL_BREITE;
+    let mut teile = vec![teil_schrift(&TAFEL.to_string()), teil_text("\n", "white", false)];
+    teile.extend(mittig(b, &ueberschrift.to_uppercase(), "#f3a04a", true));
+    teile.push(teil_text("\n\n", "white", false));
+    teile.extend(mittig(b, zeilen[0], "#e6e8ec", false));
+    teile.push(teil_text("\n", "white", false));
+    teile.extend(mittig(b, zeilen[1], "#9aa1ad", false));
+    teile.push(teil_text("\n", "white", false));
+    teile.push(teil_schrift(&abstand(b)));
+    let tafel = zusammen(teile);
     format!(
         "{{type:\"minecraft:confirmation\",title:{titel},\
-body:[{{type:\"minecraft:plain_message\",contents:{beschreibung}}}],\
-inputs:[{{type:\"minecraft:text\",key:\"{FELD}\",label:{feldname},initial:{startwert},max_length:32}}],\
-yes:{{label:\"Speichern\",action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_PRAEFIX}{ziel}\"}}}},\
-no:{{label:\"Abbrechen\",action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_ABBRECHEN}\"}}}},\
-can_close_with_escape:1b,after_action:\"close\"}}",
-        titel = snbt_text(titel),
-        beschreibung = snbt_text(beschreibung),
-        feldname = snbt_text(feldname),
+body:[{{type:\"minecraft:plain_message\",width:{breite},contents:{tafel}}}],\
+inputs:[{{type:\"minecraft:text\",key:\"{FELD}\",label:\"\",label_visible:0b,width:200,initial:{startwert},max_length:32}}],\
+yes:{{label:{ok},width:150,action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_PRAEFIX}{ziel}\"}}}},\
+no:{{label:{abbrechen},width:150,action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_ABBRECHEN}\"}}}},\
+can_close_with_escape:1b,pause:0b,after_action:\"close\"}}",
+        titel = snbt_text(ueberschrift),
+        breite = b + 10,
         startwert = snbt_text(startwert),
+        ok = knopf(KNOPF_OK, "SPEICHERN"),
+        abbrechen = knopf(KNOPF_ABBRECHEN, "ABBRECHEN"),
     )
 }
 
@@ -262,7 +352,7 @@ mod tests {
     #[test]
     fn snbt_maskiert_sonderzeichen() {
         assert_eq!(snbt_text(r#"a"b\c"#), r#""a\"b\\c""#);
-        let dialog = eingabe_dialog_snbt("Intervall", "Text mit \"Zitat\"", "Wert", "30s", "intervall");
+        let dialog = eingabe_dialog_snbt("Intervall", ["Text mit \"Zitat\"", "zwei"], "30s", "intervall");
         assert!(dialog.contains("id:\"bameminigames:eingabe/intervall\""));
         assert!(dialog.contains("key:\"wert\""));
         assert!(dialog.contains("\\\"Zitat\\\""));
@@ -271,5 +361,21 @@ mod tests {
         let zu = dialog.matches('}').count();
         assert_eq!(auf, zu);
         assert_eq!(dialog_befehl("Steve", "{}"), "dialog show Steve {}");
+    }
+
+    #[test]
+    fn abstand_setzt_sich_richtig_zusammen() {
+        let breite = |s: &str| -> i32 {
+            s.chars()
+                .map(|c| {
+                    let n = c as u32;
+                    if (0xF101..=0xF108).contains(&n) { 1 << (n - 0xF101) } else { -(1 << (n - 0xF111)) }
+                })
+                .sum()
+        };
+        for p in [-300, -146, -1, 0, 1, 5, 127, 128, 241, 300] {
+            assert_eq!(breite(&abstand(p)), p, "{p}");
+        }
+        assert_eq!(textbreite("SPEICHERN", true), 61);
     }
 }

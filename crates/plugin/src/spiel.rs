@@ -1,9 +1,9 @@
 //! Farbrausch auf dem Server: Starten, Stoppen, Takt, Blöcke entfernen und zurücksetzen.
 //!
 //! Das Spiel gilt für alle, die auf dem Server sind. Ist die Suchzeit um, verschwinden um jeden
-//! Spieler herum (2×2 Chunks, Schichten unter den Füßen) alle Blöcke, die nicht zur Farbe passen.
+//! Spieler herum (2×2 Chunks, von oben bis tief unter die Füße) alle Blöcke, die nicht zur Farbe passen.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, HashMap};
 
 use bameminigames_kern::farben::Farbe;
 use bameminigames_kern::farbrausch::{Ereignis, Farbrausch};
@@ -140,54 +140,103 @@ fn block_pos(x: i32, y: i32, z: i32) -> BlockPos {
     BlockPos { x, y, z }
 }
 
-/// Blöcke, die nie verschwinden: Inhalte (Kisten, Öfen …) gingen beim Zurücksetzen verloren,
-/// Flüssigkeiten und Portale würden sich verändern.
-fn geschuetzt(name: &str) -> bool {
+/// Blöcke mit Block-Entity (Kisten, Schilder …) gehen über den normalen Welt-Weg, damit das
+/// Block-Entity sauber mit entfernt wird. Alles andere wird direkt im Chunk gesetzt – das ist
+/// viel schneller, und ohne Nachbar-Updates rutscht auch kein Sand nach.
+fn hat_block_entity(name: &str) -> bool {
     const TEILE: &[&str] = &[
         "chest", "barrel", "shulker_box", "furnace", "smoker", "hopper", "dispenser", "dropper", "sign", "banner",
         "_bed", "spawner", "beacon", "lectern", "brewing_stand", "enchanting_table", "jukebox", "crafter",
-        "decorated_pot", "bookshelf", "command_block", "structure_block", "jigsaw", "portal", "bedrock", "barrier",
-        "head", "skull", "campfire", "bell", "conduit", "beehive", "bee_nest", "sculk_sensor", "sculk_shrieker",
-        "sculk_catalyst", "vault", "creaking_heart", "piston", "water", "lava", "bubble_column", "frame", "end_gateway",
+        "decorated_pot", "chiseled_bookshelf", "command_block", "structure_block", "jigsaw", "head", "skull",
+        "campfire", "bell", "conduit", "beehive", "bee_nest", "sculk_sensor", "sculk_shrieker", "sculk_catalyst",
+        "vault", "trial_spawner", "creaking_heart", "piston", "end_gateway", "end_portal", "comparator",
+        "daylight_detector", "shelf", "copper_golem_statue",
     ];
     let name = ohne_namensraum(name);
     TEILE.iter().any(|t| name.contains(t))
 }
 
-/// Entfernt um jeden Spieler alle Blöcke, die nicht zu `farbe` passen. Sichert sie vorher in eine Datei.
+/// Was über einen Zustand bekannt ist: (Name als Text, ist Luft, passt zur Farbe).
+struct Info {
+    text: String,
+    luft: bool,
+    passt: bool,
+    entity: bool,
+}
+
+/// Entfernt in den 2×2 Chunks um jeden Spieler alles, was nicht zu `farbe` passt – von ganz oben
+/// bis [`bameminigames_kern::spielfeld::TIEFE`] Blöcke unter den Füßen. Sichert vorher in eine Datei.
 async fn entferne_bloecke(server: &Server, farbe: Farbe) {
     let luft = welt_api::resolve_block_state("minecraft:air", &[]).unwrap_or(0);
 
-    // 1. Bereiche aller Spieler lesen und Sicherung bauen (jede Position nur einmal)
-    let mut sicherung = Sicherung::neu();
-    let mut gesehen: BTreeSet<(String, i32, i32, i32)> = BTreeSet::new();
+    // 1. Chunks aller Spieler sammeln (jeder Chunk nur einmal, tiefste Grenze gewinnt)
+    let mut chunks: BTreeMap<(String, i32, i32), i32> = BTreeMap::new();
     let mut welten = Vec::new();
     for spieler in server.get_all_players() {
         let welt = spieler.get_world();
         let name = welt.get_name();
         let (x, y, z) = spieler.get_position();
-        for (bx, by, bz) in Bereich::um_position(x, y, z).bloecke() {
-            if !gesehen.insert((name.clone(), bx, by, bz)) {
-                continue;
-            }
-            let zustand = welt.get_block_state(block_pos(bx, by, bz));
-            if zustand.is_air || passt_zu(&zustand.block_name, farbe) || geschuetzt(&zustand.block_name) {
-                continue;
-            }
-            let text = welt_api::block_state_to_info(zustand.id)
-                .map(|i| baue_zustand(&i.name, &i.properties))
-                .unwrap_or_else(|| zustand.block_name.clone());
-            sicherung.bloecke.push(GesicherterBlock { welt: name.clone(), x: bx, y: by, z: bz, id: zustand.id, zustand: text });
+        let bereich = Bereich::um_position(x, y, z);
+        for (cx, cz) in bereich.chunks() {
+            let unten = chunks.entry((name.clone(), cx, cz)).or_insert(bereich.y_unten);
+            *unten = (*unten).min(bereich.y_unten);
         }
         if !welten.iter().any(|(n, _)| *n == name) {
             welten.push((name, welt));
         }
     }
+
+    // 2. Lesen und Sicherung bauen
+    let mut infos: HashMap<u16, Info> = HashMap::new();
+    let mut sicherung = Sicherung::neu();
+    let mut entities = Vec::new();
+    let mut betroffen = Vec::new();
+    for ((name, cx, cz), y_unten) in &chunks {
+        let Some((_, welt)) = welten.iter().find(|(n, _)| n == name) else {
+            continue;
+        };
+        let Some(chunk) = welt.get_chunk(*cx, *cz) else {
+            continue;
+        };
+        let y_unten = (*y_unten).max(welt.get_min_y());
+        let y_oben = welt.get_max_y() - 1;
+        let mut liste = Vec::new();
+        for lx in 0..16 {
+            for lz in 0..16 {
+                for y in (y_unten..=y_oben).rev() {
+                    let rel = block_pos(lx, y, lz);
+                    let id = chunk.get_block_state_id(rel);
+                    let info = infos.entry(id).or_insert_with(|| {
+                        let zustand = chunk.get_block_state(rel);
+                        let text = welt_api::block_state_to_info(id)
+                            .map(|i| baue_zustand(&i.name, &i.properties))
+                            .unwrap_or_else(|| zustand.block_name.clone());
+                        Info {
+                            luft: zustand.is_air,
+                            passt: passt_zu(&zustand.block_name, farbe),
+                            entity: hat_block_entity(&zustand.block_name),
+                            text,
+                        }
+                    });
+                    if info.luft || info.passt {
+                        continue;
+                    }
+                    let (x, z) = (cx * 16 + lx, cz * 16 + lz);
+                    sicherung.bloecke.push(GesicherterBlock { welt: name.clone(), x, y, z, id, zustand: info.text.clone() });
+                    if info.entity {
+                        entities.push((name.clone(), x, y, z));
+                    }
+                    liste.push(rel);
+                }
+            }
+        }
+        betroffen.push((chunk, liste));
+    }
     if sicherung.ist_leer() {
         return;
     }
 
-    // 2. Erst sichern – klappt das nicht, wird nichts entfernt
+    // 3. Erst sichern – klappt das nicht, wird nichts entfernt
     let epoche = mit(|z| {
         let gesamt = match z.sicherung.take() {
             Some(mut alt) => {
@@ -200,24 +249,23 @@ async fn entferne_bloecke(server: &Server, farbe: Farbe) {
         z.sicherung = Some(gesamt);
         ergebnis.map(|()| z.epoche)
     });
-    let epoche = match epoche {
-        Ok(e) => e,
-        Err(f) => {
-            crate::protokoll::warnung(&format!("Sicherung fehlgeschlagen, Blöcke bleiben stehen: {f}"));
-            mit(|z| z.sicherung = None);
-            return;
-        }
-    };
+    if let Err(f) = epoche {
+        crate::protokoll::warnung(&format!("Sicherung fehlgeschlagen, Blöcke bleiben stehen: {f}"));
+        mit(|z| z.sicherung = None);
+        return;
+    }
 
-    // 3. Entfernen – bricht ab, sobald jemand wiederherstellt (Stopp, Entladen)
-    for b in &sicherung.bloecke {
-        if mit(|z| z.epoche) != epoche {
-            break;
+    // 4. Entfernen – in einem Rutsch. Block-Entities (Kisten …) werden vorher ohne Drops gelöscht,
+    //    damit kein Inhalt auf dem Boden landet.
+    for (name, x, y, z) in &entities {
+        if let Some((_, welt)) = welten.iter().find(|(n, _)| n == name) {
+            welt.remove_block_entity(block_pos(*x, *y, *z));
         }
-        let Some((_, welt)) = welten.iter().find(|(n, _)| *n == b.welt) else {
-            continue;
-        };
-        welt.set_block_state(block_pos(b.x, b.y, b.z), luft, flags()).await;
+    }
+    for (chunk, liste) in &betroffen {
+        for rel in liste {
+            chunk.set_block_state(*rel, luft);
+        }
     }
 }
 
@@ -241,10 +289,26 @@ pub async fn stelle_wieder_her(server: &Server) -> bool {
     };
     // Rückwärts: untere Schichten zuerst, damit nichts in Löcher fällt
     let mut nicht_geladen = Vec::new();
+    let mut ids: HashMap<String, u16> = HashMap::new();
+    let mut welten: HashMap<String, Option<welt_api::World>> = HashMap::new();
+    let mut chunks: HashMap<(String, i32, i32), Option<welt_api::Chunk>> = HashMap::new();
     for b in sicherung.bloecke.iter().rev() {
-        match server.get_world_by_name(&b.welt) {
-            Some(welt) => welt.set_block_state(block_pos(b.x, b.y, b.z), ziel_id(b), flags()).await,
-            None => nicht_geladen.push(b.welt.clone()),
+        let welt = welten.entry(b.welt.clone()).or_insert_with(|| server.get_world_by_name(&b.welt));
+        let Some(welt) = welt.as_ref() else {
+            nicht_geladen.push(b.welt.clone());
+            continue;
+        };
+        let id = *ids.entry(b.zustand.clone()).or_insert_with(|| ziel_id(b));
+        let (name, _) = zerlege_zustand(&b.zustand);
+        let (cx, cz) = (b.x.div_euclid(16), b.z.div_euclid(16));
+        let chunk = if hat_block_entity(&name) {
+            None
+        } else {
+            chunks.entry((b.welt.clone(), cx, cz)).or_insert_with(|| welt.get_chunk(cx, cz)).as_ref()
+        };
+        match chunk {
+            Some(chunk) => chunk.set_block_state(block_pos(b.x.rem_euclid(16), b.y, b.z.rem_euclid(16)), id),
+            None => welt.set_block_state(block_pos(b.x, b.y, b.z), id, flags()).await,
         }
     }
     // Nachprüfen – nur was wirklich steht, gilt als repariert. Verglichen wird der Blocktyp,

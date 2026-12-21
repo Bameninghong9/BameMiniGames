@@ -117,6 +117,64 @@ schreibe("assets/%s/font/menue.json" % NS, {"providers": [
 ]})
 
 
+# ---------------- Eingabefenster (Dialog) ----------------
+METALL = c("#6b7280")
+METALL_H = c("#9aa1ad")
+METALL_D = c("#3d424c")
+
+
+def schraube(img, mx, my):
+    for y in range(my - 2, my + 3):
+        for x in range(mx - 2, mx + 3):
+            d = (x - mx) ** 2 + (y - my) ** 2
+            if d <= 5:
+                img.putpixel((x, y), METALL_D if d >= 4 else (METALL_H if x + y < mx + my else METALL))
+    for i in (-1, 0, 1):          # Schlitz
+        img.putpixel((mx + i, my - i), METALL_D)
+
+
+def dialog_tafel(b=240, h=56):
+    img = Image.new("RGBA", (b, h), T)
+    rund(img, 0, 0, b - 1, h - 1, 4, KONTUR)
+    # Metallrahmen mit Licht oben links, Schatten unten rechts
+    rund(img, 1, 1, b - 2, h - 2, 3, lambda x, y: misch(METALL_H, METALL_D, min(1, (x / b + y / h) / 1.6)))
+    rund(img, 4, 4, b - 5, h - 5, 2, KONTUR)
+    rund(img, 5, 5, b - 6, h - 6, 1, FLAECHE)
+    # Kopfplatte für die Überschrift
+    for y in range(5, 21):
+        for x in range(5, b - 5):
+            img.putpixel((x, y), misch(KOPF, FLAECHE, (y - 5) / 30))
+    for x in range(5, b - 5):
+        img.putpixel((x, 21), AKZENT); img.putpixel((x, 22), AKZENT_D)
+    for mx, my in ((9, 12), (b - 10, 12), (9, h - 10), (b - 10, h - 10)):
+        schraube(img, mx, my)
+    return img
+
+
+def dialog_knopf(oben, unten, rand, b=145, h=20):
+    img = Image.new("RGBA", (b, h), T)
+    rund(img, 0, 0, b - 1, h - 1, 3, rand)
+    rund(img, 1, 1, b - 2, h - 2, 2, lambda x, y: misch(oben, unten, (y - 1) / (h - 3)))
+    for x in range(3, b - 3):
+        img.putpixel((x, 1), hell(oben, 0.35))
+    return img
+
+
+schreibe("assets/%s/textures/font/dialog_tafel.png" % NS, dialog_tafel())
+schreibe("assets/%s/textures/font/dialog_ok.png" % NS, dialog_knopf(c("#5fd068"), c("#2c8a36"), c("#123a18")))
+schreibe("assets/%s/textures/font/dialog_abbrechen.png" % NS, dialog_knopf(c("#e2615c"), c("#9e2a27"), c("#3d0f0e")))
+abstaende = {}
+for i in range(8):
+    abstaende[chr(0xF101 + i)] = 1 << i
+    abstaende[chr(0xF111 + i)] = -(1 << i)
+schreibe("assets/%s/font/dialog.json" % NS, {"providers": [
+    {"type": "space", "advances": abstaende},
+    {"type": "bitmap", "file": "%s:font/dialog_tafel.png" % NS, "height": 56, "ascent": 8, "chars": ["\ue100"]},
+    {"type": "bitmap", "file": "%s:font/dialog_ok.png" % NS, "height": 20, "ascent": 13, "chars": ["\ue101"]},
+    {"type": "bitmap", "file": "%s:font/dialog_abbrechen.png" % NS, "height": 20, "ascent": 13, "chars": ["\ue102"]},
+]})
+
+
 # ---------------- Icons ----------------
 def kachel(grund):
     """Abgerundete Kachel 14x14 mit Verlauf, Lichtkante oben und Schatten unten."""
