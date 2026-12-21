@@ -120,6 +120,7 @@ pub async fn oeffne(spieler: &Player, seite: Seite) {
     });
     inventare(|i| i.insert(name, (seite, inventar)));
     spieler.open_gui(gui).await;
+    crate::protokoll::info("DEBUG open_gui fertig");
 }
 
 async fn start_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {

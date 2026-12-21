@@ -19,8 +19,13 @@ pub struct MenueKlick;
 
 impl EventHandler<InventoryClickEvent> for MenueKlick {
     async fn handle(&self, _server: Server, event: EventRef<'_, InventoryClickEvent>) {
-        let Ok(mut daten) = event.get() else {
-            return;
+        crate::protokoll::info("DEBUG click-event kommt an");
+        let mut daten = match event.get() {
+            Ok(d) => d,
+            Err(f) => {
+                crate::protokoll::info(&format!("DEBUG click-event get fehlgeschlagen: {f:?}"));
+                return;
+            }
         };
         let name = daten.player.get_name();
         crate::protokoll::info(&format!(
@@ -58,6 +63,7 @@ pub struct MenueSchliessen;
 
 impl EventHandler<InventoryCloseEvent> for MenueSchliessen {
     async fn handle(&self, _server: Server, event: EventRef<'_, InventoryCloseEvent>) {
+        crate::protokoll::info("DEBUG close-event kommt an");
         let Ok(daten) = event.get() else {
             return;
         };
