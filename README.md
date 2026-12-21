@@ -166,3 +166,14 @@ crates/plugin   Anbindung an Pumpkin: Befehle, Menü, Events, Scheduler, Dateien
 Bei jedem Push auf `main` testet und baut [`.github/workflows/bauen.yml`](.github/workflows/bauen.yml)
 das Plugin, prüft auf WASI 2 und veröffentlicht ein Release `v<Laufnummer>` mit `bameminigames.wasm`
 und `bameminigames.wasm.sha256`.
+
+## Eigenes Aussehen
+
+Hintergründe und Buttons zeichnet `grafik/erzeuge.py`. Die Dateien gehören ins Texturenpack des Servers
+(Projekt `texturen`, Ordner `pack`):
+
+```
+python3 grafik/erzeuge.py ../texturen/pack
+```
+
+Ohne Texturenpack sieht man normale Kisten mit Papier.

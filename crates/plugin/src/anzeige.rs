@@ -2,7 +2,7 @@
 
 use pumpkin_plugin_api::common::{NamedColor, RgbColor};
 use pumpkin_plugin_api::host::sounds::{Sound, SoundCategory};
-use pumpkin_plugin_api::{ItemStack, Player, Server, TextComponent};
+use pumpkin_plugin_api::{ItemStack, ItemStackExt as _, Player, Server, TextComponent};
 
 pub fn text(inhalt: &str) -> TextComponent {
     TextComponent::text(inhalt)
@@ -63,4 +63,22 @@ pub async fn item(id: &str, name: TextComponent, beschreibung: &[&str]) -> ItemS
         stack.set_lore(zeilen).await;
     }
     stack
+}
+
+/// Menü-Button mit eigener Grafik aus dem Texturenpack (`bameminigames:gui/<name>`).
+/// Ohne Texturenpack sieht man stattdessen Papier.
+pub async fn icon(name: &str, titel: TextComponent, beschreibung: &[&str]) -> ItemStack {
+    let stack = item("minecraft:paper", titel, beschreibung).await;
+    stack.set_item_model(Some(format!("bameminigames:gui/{name}"))).await;
+    stack
+}
+
+/// Fenstertitel mit eigenem Hintergrund: Das Bild steckt als Schriftzeichen in der Schrift
+/// `bameminigames:menue` (siehe grafik/erzeuge.py) und wird vor den eigentlichen Titel gesetzt.
+pub fn menue_titel(gross: bool, titel: &str) -> TextComponent {
+    let bild = if gross { '\u{E000}' } else { '\u{E001}' };
+    TextComponent::text(&format!("\u{F801}{bild}\u{F802}"))
+        .font("bameminigames:menue".into())
+        .color_rgb(RgbColor { r: 255, g: 255, b: 255 })
+        .add_child(rgb(titel, (236, 238, 242)).font("minecraft:default".into()))
 }

@@ -23,12 +23,7 @@ impl EventHandler<InventoryClickEvent> for MenueKlick {
             return;
         };
         let name = daten.player.get_name();
-        let seite = mit(|z| z.menues.get(&name).map(|m| m.seite));
-        crate::protokoll::info(&format!(
-            "[Test] Klick von {name}: Slot {}, Fenster {:?}, Menü gemerkt: {:?}",
-            daten.slot, daten.window_type, seite
-        ));
-        let Some(seite) = seite else {
+        let Some(seite) = mit(|z| z.menues.get(&name).map(|m| m.seite)) else {
             return;
         };
         // Klick in einem fremden Fenster (z. B. eigenes Inventar ohne Menü)? Dann nicht anfassen.

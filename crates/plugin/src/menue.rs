@@ -17,7 +17,7 @@ use pumpkin_plugin_api::common::{ClickType, NamedColor};
 use pumpkin_plugin_api::gui::Gui;
 use pumpkin_plugin_api::{Player, Screen, Server, TextComponent};
 
-use crate::anzeige::{self, benannt, item, rgb};
+use crate::anzeige::{self, benannt, icon, rgb};
 use crate::zustand::{EingabeZiel, OffenesMenue, Seite, mit};
 use crate::{eingabe, speicher, spiel};
 
@@ -55,8 +55,8 @@ fn screen(seite: Seite) -> Screen {
 
 fn titel(seite: Seite) -> TextComponent {
     match seite {
-        Seite::Start => benannt("Minispiele", NamedColor::DarkGray),
-        Seite::Farbrausch => benannt("Minispiele › Farbrausch", NamedColor::DarkGray),
+        Seite::Start => anzeige::menue_titel(false, "Minispiele"),
+        Seite::Farbrausch => anzeige::menue_titel(true, "Minispiele › Farbrausch"),
     }
 }
 
@@ -90,7 +90,7 @@ async fn start_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     beschreibung.push("Klicken für Einstellungen".into());
     let zeilen: Vec<&str> = beschreibung.iter().map(String::as_str).collect();
     let name = rgb("Farbrausch", Farbe::Hellgruen.rgb()).bold(true);
-    vec![(START_FARBRAUSCH, item("minecraft:lime_wool", name, &zeilen).await)]
+    vec![(START_FARBRAUSCH, icon("farbrausch", name, &zeilen).await)]
 }
 
 fn feld_beschreibung(feld: &Option<Spielfeld>) -> Vec<String> {
@@ -109,24 +109,24 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     let laeuft = spiel::laeuft();
     let mut items = Vec::new();
 
-    items.push((ZURUECK, item("minecraft:arrow", benannt("Zurück", NamedColor::White), &[]).await));
+    items.push((ZURUECK, icon("zurueck", benannt("Zurück", NamedColor::White), &[]).await));
 
     let status: Vec<String> = spiel::status();
     let status_zeilen: Vec<&str> = status.iter().map(String::as_str).collect();
-    items.push((INFO, item("minecraft:book", benannt("Farbrausch", NamedColor::Gold), &status_zeilen).await));
+    items.push((INFO, icon("info", benannt("Farbrausch", NamedColor::Gold), &status_zeilen).await));
 
     let (id, name, zeile) = if laeuft {
-        ("minecraft:lime_dye", benannt("Spiel läuft", NamedColor::Green), "Klicken zum Stoppen")
+        ("stopp", benannt("Spiel läuft", NamedColor::Green), "Klicken zum Stoppen")
     } else {
-        ("minecraft:gray_dye", benannt("Spiel gestoppt", NamedColor::Gray), "Klicken zum Starten")
+        ("start", benannt("Spiel gestoppt", NamedColor::Gray), "Klicken zum Starten")
     };
-    items.push((START_STOPP, item(id, name, &[zeile]).await));
+    items.push((START_STOPP, icon(id, name, &[zeile]).await));
 
     let intervall = formatiere_dauer(einst.intervall);
     items.push((
         INTERVALL,
-        item(
-            "minecraft:clock",
+        icon(
+            "intervall",
             benannt(&format!("Intervall: {intervall}"), NamedColor::Yellow),
             &["Wie oft eine Farbe gerollt wird", "Muss länger als die Suchzeit sein", "", "Klicken zum Ändern"],
         )
@@ -135,8 +135,8 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     let suchzeit = formatiere_dauer(einst.suchzeit);
     items.push((
         SUCHZEIT,
-        item(
-            "minecraft:compass",
+        icon(
+            "suchzeit",
             benannt(&format!("Suchzeit: {suchzeit}"), NamedColor::Yellow),
             &["Wie lange man Zeit hat, auf die Farbe zu gehen", "Mindestens 1s", "", "Klicken zum Ändern"],
         )
@@ -150,7 +150,7 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     let feld_refs: Vec<&str> = feld_zeilen.iter().map(String::as_str).collect();
     items.push((
         SPIELFELD,
-        item("minecraft:grass_block", benannt("Spielfeld hier setzen", NamedColor::Aqua), &feld_refs).await,
+        icon("spielfeld", benannt("Spielfeld hier setzen", NamedColor::Aqua), &feld_refs).await,
     ));
 
     let spawn_zeile = einst
@@ -160,8 +160,8 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
         .unwrap_or_else(|| "Erst ein Spielfeld setzen".into());
     items.push((
         SPAWN,
-        item(
-            "minecraft:red_bed",
+        icon(
+            "spawn",
             benannt("Spawn hier setzen", NamedColor::Aqua),
             &[&spawn_zeile, "Hierhin kommen Spieler beim Beitreten", "und wenn sie raus sind"],
         )
@@ -172,8 +172,8 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     let grenze = format!("1 bis {MAX_HOEHE} Schichten ab der Ebene nach unten");
     items.push((
         HOEHE,
-        item(
-            "minecraft:ladder",
+        icon(
+            "hoehe",
             benannt(&hoehe_name, NamedColor::Aqua),
             &[&grenze, "", "Linksklick: +1", "Rechtsklick: −1"],
         )
@@ -185,13 +185,13 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
         let an = einst.farbe_erlaubt(farbe);
         let name = rgb(farbe.name(), farbe.rgb()).bold(true);
         let zustand = if an { "Wird gerollt" } else { "Wird nicht gerollt" };
-        items.push((slot_wolle, item(&farbe.wolle(), name, &[zustand, "Klicken zum Umschalten"]).await));
+        items.push((slot_wolle, icon(&format!("farbe_{}", farbe.index()), name, &[zustand, "Klicken zum Umschalten"]).await));
         let (id, schalter) = if an {
-            ("minecraft:lime_dye", benannt(&format!("{}: an", farbe.name()), NamedColor::Green))
+            ("schalter_an", benannt(&format!("{}: an", farbe.name()), NamedColor::Green))
         } else {
-            ("minecraft:gray_dye", benannt(&format!("{}: aus", farbe.name()), NamedColor::Gray))
+            ("schalter_aus", benannt(&format!("{}: aus", farbe.name()), NamedColor::Gray))
         };
-        items.push((slot_schalter, item(id, schalter, &["Klicken zum Umschalten"]).await));
+        items.push((slot_schalter, icon(id, schalter, &["Klicken zum Umschalten"]).await));
     }
     items
 }
