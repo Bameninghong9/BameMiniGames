@@ -1,0 +1,17 @@
+# Cargo-Workspace für BameMiniGames.
+# - crates/kern:   reine Spiellogik (Zeitformat, Farbtabelle, Spielzustand, Sicherung) – testbar ohne Server
+# - crates/plugin: Anbindung an Pumpkin (WASM-Komponente für wasm32-wasip3)
+[workspace]
+resolver = "3"
+members = ["crates/kern", "crates/plugin"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

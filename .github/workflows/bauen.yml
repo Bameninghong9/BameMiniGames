@@ -1,0 +1,58 @@
+# Baut BameMiniGames bei jedem Push auf main und veröffentlicht ein Release mit
+# bameminigames.wasm (+ sha256-Prüfsumme). Das Panel installiert das neueste Release.
+name: Bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # zum Anlegen des Releases
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust mit wasm32-wasip3 einrichten
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add wasm32-wasip3
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests (ohne Server)
+        run: cargo test --workspace
+
+      - name: Plugin bauen (wasm32-wasip3)
+        run: cargo build --release -p bameminigames --target wasm32-wasip3
+
+      - name: Auf WASI-2-Importe prüfen
+        run: bash scripts/pruefe-wasi.sh target/wasm32-wasip3/release/bameminigames.wasm
+
+      - name: Release-Dateien vorbereiten
+        run: |
+          mkdir -p ausgabe
+          cp target/wasm32-wasip3/release/bameminigames.wasm ausgabe/
+          cd ausgabe
+          sha256sum bameminigames.wasm > bameminigames.wasm.sha256
+          cat bameminigames.wasm.sha256
+
+      - name: Release v${{ github.run_number }} erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ github.run_number }}" \
+            ausgabe/bameminigames.wasm \
+            ausgabe/bameminigames.wasm.sha256 \
+            --target "${{ github.sha }}" \
+            --title "BameMiniGames v${{ github.run_number }}" \
+            --notes "Automatisch gebaut aus ${{ github.sha }}. Für Pumpkin 0.3.0+26.4-26.70 (wasm32-wasip3).
+
+          sha256: $(cut -d' ' -f1 ausgabe/bameminigames.wasm.sha256)"

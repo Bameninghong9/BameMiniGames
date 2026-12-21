@@ -1,0 +1,14 @@
+[package]
+name = "bameminigames"
+description = "Minispiele (Farbrausch) für den Minecraft-Server Pumpkin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# cdylib = die WASM-Komponente für Pumpkin, rlib = damit `cargo test`/`cargo check` nativ funktionieren
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bameminigames-kern = { path = "../kern" }
+pumpkin-plugin-api = { git = "https://github.com/Pumpkin-MC/Pumpkin", tag = "0.3.0+26.4-26.70" }
