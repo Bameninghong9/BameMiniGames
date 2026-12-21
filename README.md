@@ -15,7 +15,8 @@ Farbrausch gilt für **alle, die auf dem Server sind**. Man muss sich nicht anme
 3. Ist die Zeit um, verschwinden **um jeden Spieler herum** alle Blöcke, die nicht zur Farbe passen:
    in den 2×2 Chunks (32×32 Blöcke), in denen er steht, **alles** von ganz oben bis 48 Blöcke
    unter seinen Füßen – Wasser, Lava und Grundgestein eingeschlossen.
-4. Nach 3 Sekunden sind alle Blöcke wieder genau so da wie vorher.
+4. Die Blöcke verschwinden Schicht für Schicht von oben nach unten. Nach 10 Sekunden kommen sie
+   Schicht für Schicht von unten nach oben zurück, genau so wie vorher.
 
 **Achtung:** Auch Kisten, Fässer, Öfen usw. verschwinden. Beim Zurücksetzen kommen sie wieder,
 aber **leer** – ihr Inhalt ist weg. Farbrausch also nur in einer Minispiel-Welt spielen.
@@ -51,22 +52,21 @@ Die aktuellen Werte stehen im Namen und in der Beschreibung der Knöpfe. Items l
 
 ### Zeiten eingeben
 
-Nach einem Klick auf Intervall oder Suchzeit schließt sich das Menü. Den neuen Wert gibst du entweder
-im Eingabefenster ein, falls es erscheint, oder du schreibst ihn einfach in den Chat. Die Chat-Nachricht
-sehen andere Spieler nicht. Mit `abbrechen` brichst du ab.
+Nach einem Klick auf Intervall oder Suchzeit öffnet sich ein Eingabefenster. Wert eintippen, **OK**
+drücken. **ESC** schließt das Fenster ohne Änderung. Ein ungültiger Wert wird gemeldet und das
+Fenster erscheint erneut.
 
 - Erlaubt: `30s`, `3m`, `1h` und Kombinationen wie `1m30s` oder `1h5m` (höchstens 24h)
 - Die Suchzeit muss mindestens `1s` sein.
 - Das Intervall muss länger als die Suchzeit sein.
 
-Eine Runde dauert mindestens Suchzeit + 3 s (Blöcke weg) + 1 s Pause. Ist das Intervall kürzer, wird
+Eine Runde dauert mindestens Suchzeit + 10 s (Blöcke weg) + 3 s Pause. Ist das Intervall kürzer, wird
 die Runde entsprechend länger.
 
 > **Technischer Hinweis zum Eingabefenster:** Pumpkin 0.3.0 kann einen Dialog, der über
 > `show-dialog` aus einem Plugin kommt, nicht serialisieren. Er erreicht den Client also nie.
 > Das Plugin schickt das Fenster deshalb über den eingebauten Befehl `/dialog show` als SNBT.
-> Ops sehen dabei eventuell die Konsolenrückmeldung „Showed dialog to …“. Der Chat funktioniert
-> immer als Fallback.
+> Ops sehen dabei eventuell die Konsolenrückmeldung „Showed dialog to …“.
 
 ## Einstellungen
 

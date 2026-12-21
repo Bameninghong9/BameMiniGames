@@ -1,12 +1,12 @@
 //! Event-Handler.
 //!
-//! Blockierende Handler (Klick, Chat, Dialog) setzen nur `cancelled` und planen die eigentliche
+//! Blockierende Handler (Klick, Dialog) setzen nur `cancelled` und planen die eigentliche
 //! Arbeit einen Tick später ein. So hält kein Handler den Server auf und es wird nie ein
 //! Zustands-Borrow über ein `.await` gehalten.
 
 use pumpkin_plugin_api::events::{
     DialogClickActionEvent, EventHandler, EventRef, InventoryClickEvent, InventoryCloseEvent,
-    PlayerChatEvent, PlayerJoinEvent, PlayerLeaveEvent,
+    PlayerJoinEvent, PlayerLeaveEvent,
 };
 use pumpkin_plugin_api::scheduler::schedule_delayed_task;
 use pumpkin_plugin_api::Server;
@@ -71,30 +71,6 @@ impl EventHandler<InventoryCloseEvent> for MenueSchliessen {
     }
 }
 
-/// Chat-Fallback für die Werteingabe.
-pub struct ChatEingabe;
-
-impl EventHandler<PlayerChatEvent> for ChatEingabe {
-    async fn handle(&self, _server: Server, event: EventRef<'_, PlayerChatEvent>) {
-        let Ok(mut daten) = event.get() else {
-            return;
-        };
-        let name = daten.player.get_name();
-        if !eingabe::wartet(&name) {
-            return;
-        }
-        // Die Eingabe soll nicht im öffentlichen Chat landen
-        daten.cancelled = true;
-        let text = daten.message.clone();
-        let _ = event.set(daten);
-        schedule_delayed_task(1, move |server| async move {
-            if let Some(spieler) = server.get_player_by_name(&name) {
-                eingabe::verarbeite(&spieler, &text).await;
-            }
-        });
-    }
-}
-
 /// Antwort aus dem Java-Dialog.
 pub struct DialogKlick;
 
@@ -119,14 +95,13 @@ impl EventHandler<DialogClickActionEvent> for DialogKlick {
             let Some(spieler) = server.get_player_by_name(&name) else {
                 return;
             };
+            if !spieler.has_permission("bameminigames:admin".to_string()).await {
+                return;
+            }
             match antwort {
-                DialogAntwort::Abbrechen => eingabe::abbrechen(&spieler).await,
                 DialogAntwort::Wert(ziel, _) if ziel != offenes_ziel => {}
-                DialogAntwort::Wert(_, Some(wert)) => eingabe::verarbeite(&spieler, &wert).await,
-                DialogAntwort::Wert(_, None) => crate::anzeige::fehler(
-                    &spieler,
-                    "Der Wert aus dem Fenster kam nicht an. Bitte schreibe ihn in den Chat.",
-                ),
+                DialogAntwort::Wert(_, Some(wert)) => eingabe::verarbeite(&server, &spieler, &wert).await,
+                DialogAntwort::Wert(_, None) => crate::anzeige::fehler(&spieler, "Der Wert aus dem Fenster kam nicht an."),
             }
         });
     }

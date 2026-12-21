@@ -60,7 +60,6 @@ impl Plugin for BameMiniGames {
         befehle::registriere(&context).await;
         context.register_event_handler(ereignisse::MenueKlick, EventPriority::Highest, true);
         context.register_event_handler(ereignisse::MenueSchliessen, EventPriority::Normal, false);
-        context.register_event_handler(ereignisse::ChatEingabe, EventPriority::Highest, true);
         context.register_event_handler(ereignisse::DialogKlick, EventPriority::Normal, true);
         context.register_event_handler(ereignisse::Verlassen, EventPriority::Normal, false);
         context.register_event_handler(ereignisse::Beitreten, EventPriority::Normal, false);

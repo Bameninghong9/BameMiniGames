@@ -45,18 +45,14 @@ fn farbe_an_slot(slot: u32) -> Option<Farbe> {
     })
 }
 
-fn screen(seite: Seite) -> Screen {
-    match seite {
-        Seite::Start => Screen::Generic9x3,
-        Seite::Farbrausch => Screen::Generic9x6,
-    }
+/// Beide Seiten nutzen dasselbe Fenster (9×6, gleicher Titel und Hintergrund). So kann zwischen
+/// ihnen gewechselt werden, ohne das Fenster neu zu öffnen – der Mauszeiger bleibt, wo er ist.
+fn screen() -> Screen {
+    Screen::Generic9x6
 }
 
-fn titel(seite: Seite) -> TextComponent {
-    match seite {
-        Seite::Start => anzeige::menue_titel(false, "Minispiele"),
-        Seite::Farbrausch => anzeige::menue_titel(true, "Minispiele › Farbrausch"),
-    }
+fn titel() -> TextComponent {
+    anzeige::menue_titel(true, "Minispiele")
 }
 
 /// Inhalt der gerade offenen Menüfenster je Spieler. Pumpkin schickt Änderungen daran jeden Tick
@@ -84,21 +80,25 @@ async fn items(seite: Seite) -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
 pub async fn oeffne(spieler: &Player, seite: Seite) {
     let name = spieler.get_name();
 
-    // Dieselbe Seite ist schon offen: nur die Items austauschen, Mauszeiger bleibt, wo er ist
-    let offen = mit(|z| z.menues.get(&name).map(|m| m.seite)) == Some(seite) && spieler.has_open_inventory();
+    // Ist das Menü schon offen, nur die Items austauschen – Mauszeiger bleibt, wo er ist
+    let offen = mit(|z| z.menues.contains_key(&name)) && spieler.has_open_inventory();
     if offen {
-        if let Some((s, inventar)) = inventare(|i| i.remove(&name)) {
-            if s == seite {
-                for (slot, stack) in items(seite).await {
-                    inventar.set_item(slot, Some(stack)).await;
-                }
-                inventare(|i| i.insert(name, (s, inventar)));
-                return;
+        if let Some((_, inventar)) = inventare(|i| i.remove(&name)) {
+            let mut neu: HashMap<u32, pumpkin_plugin_api::ItemStack> = items(seite).await.into_iter().collect();
+            for slot in 0..54 {
+                inventar.set_item(slot, neu.remove(&slot)).await;
             }
+            mit(|z| {
+                if let Some(m) = z.menues.get_mut(&name) {
+                    m.seite = seite;
+                }
+            });
+            inventare(|i| i.insert(name, (seite, inventar)));
+            return;
         }
     }
 
-    let gui = Gui::new(screen(seite), titel(seite));
+    let gui = Gui::new(screen(), titel());
     gui.set_allow_grab_items(false).await;
     gui.set_allow_put_items(false).await;
     for (slot, stack) in items(seite).await {

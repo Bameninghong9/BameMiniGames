@@ -3,7 +3,7 @@
 //! Das Spiel gilt für alle, die auf dem Server sind. Ist die Suchzeit um, verschwinden um jeden
 //! Spieler herum (2×2 Chunks, von oben bis tief unter die Füße) alle Blöcke, die nicht zur Farbe passen.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use bameminigames_kern::farben::Farbe;
 use bameminigames_kern::farbrausch::{Ereignis, Farbrausch};
@@ -20,7 +20,7 @@ use pumpkin_plugin_api::Server;
 
 use crate::anzeige::{an_alle, benannt, rgb, text, titel, ton};
 use crate::speicher;
-use crate::zustand::{LaufendesSpiel, mit};
+use crate::zustand::{Animation, LaufendesSpiel, Setzen, mit};
 
 /// Takt der Spielschleife in Ticks.
 const SCHRITT_TICKS: u64 = 20;
@@ -127,9 +127,7 @@ async fn verarbeite(server: &Server, ereignis: Ereignis) {
             }
             entferne_bloecke(server, farbe).await;
         }
-        Ereignis::BloeckeWiederherstellen => {
-            stelle_wieder_her(server).await;
-        }
+        Ereignis::BloeckeWiederherstellen => baue_auf_mit_animation(),
         Ereignis::KeineFarbeErlaubt => {
             stoppe(server, Some("Farbrausch gestoppt: Es ist keine Farbe eingeschaltet.")).await;
         }
@@ -156,12 +154,11 @@ fn hat_block_entity(name: &str) -> bool {
     TEILE.iter().any(|t| name.contains(t))
 }
 
-/// Was über einen Zustand bekannt ist: (Name als Text, ist Luft, passt zur Farbe).
+/// Was über einen Zustand bekannt ist: Name als Text, ist Luft, passt zur Farbe.
 struct Info {
     text: String,
     luft: bool,
     passt: bool,
-    entity: bool,
 }
 
 /// Entfernt in den 2×2 Chunks um jeden Spieler alles, was nicht zu `farbe` passt – von ganz oben
@@ -189,8 +186,6 @@ async fn entferne_bloecke(server: &Server, farbe: Farbe) {
     // 2. Lesen und Sicherung bauen
     let mut infos: HashMap<u16, Info> = HashMap::new();
     let mut sicherung = Sicherung::neu();
-    let mut entities = Vec::new();
-    let mut betroffen = Vec::new();
     for ((name, cx, cz), y_unten) in &chunks {
         let Some((_, welt)) = welten.iter().find(|(n, _)| n == name) else {
             continue;
@@ -200,7 +195,6 @@ async fn entferne_bloecke(server: &Server, farbe: Farbe) {
         };
         let y_unten = (*y_unten).max(welt.get_min_y());
         let y_oben = welt.get_max_y() - 1;
-        let mut liste = Vec::new();
         for lx in 0..16 {
             for lz in 0..16 {
                 for y in (y_unten..=y_oben).rev() {
@@ -214,7 +208,6 @@ async fn entferne_bloecke(server: &Server, farbe: Farbe) {
                         Info {
                             luft: zustand.is_air,
                             passt: passt_zu(&zustand.block_name, farbe),
-                            entity: hat_block_entity(&zustand.block_name),
                             text,
                         }
                     });
@@ -223,14 +216,9 @@ async fn entferne_bloecke(server: &Server, farbe: Farbe) {
                     }
                     let (x, z) = (cx * 16 + lx, cz * 16 + lz);
                     sicherung.bloecke.push(GesicherterBlock { welt: name.clone(), x, y, z, id, zustand: info.text.clone() });
-                    if info.entity {
-                        entities.push((name.clone(), x, y, z));
-                    }
-                    liste.push(rel);
                 }
             }
         }
-        betroffen.push((chunk, liste));
     }
     if sicherung.ist_leer() {
         return;
@@ -255,18 +243,120 @@ async fn entferne_bloecke(server: &Server, farbe: Farbe) {
         return;
     }
 
-    // 4. Entfernen – in einem Rutsch. Block-Entities (Kisten …) werden vorher ohne Drops gelöscht,
-    //    damit kein Inhalt auf dem Boden landet.
-    for (name, x, y, z) in &entities {
-        if let Some((_, welt)) = welten.iter().find(|(n, _)| n == name) {
-            welt.remove_block_entity(block_pos(*x, *y, *z));
+    // 4. Entfernen – Schicht für Schicht von oben nach unten
+    let mut setzen: Vec<Setzen> = sicherung
+        .bloecke
+        .iter()
+        .map(|b| {
+            let (name, _) = zerlege_zustand(&b.zustand);
+            Setzen { welt: b.welt.clone(), x: b.x, y: b.y, z: b.z, id: luft, entity: hat_block_entity(&name) }
+        })
+        .collect();
+    setzen.sort_by_key(|s| std::cmp::Reverse(s.y));
+    starte_animation(setzen, false);
+}
+
+/// So viele Schichten werden pro Tick entfernt bzw. wieder aufgebaut.
+const SCHICHTEN_PRO_TICK: usize = 2;
+
+/// Startet eine Animation. `bloecke` muss schon in der richtigen Reihenfolge sortiert sein.
+fn starte_animation(bloecke: Vec<Setzen>, aufbau: bool) {
+    let mut schichten: VecDeque<Vec<Setzen>> = VecDeque::new();
+    for b in bloecke {
+        match schichten.back_mut() {
+            Some(s) if s[0].y == b.y => s.push(b),
+            _ => schichten.push_back(vec![b]),
         }
     }
-    for (chunk, liste) in &betroffen {
-        for rel in liste {
-            chunk.set_block_state(*rel, luft);
+    // Eine alte Animation endet hier (die neue übernimmt)
+    if let Some(alt) = mit(|z| z.animation.take()) {
+        cancel_task(alt.aufgabe);
+    }
+    let aufgabe = schedule_repeating_task(1, 1, |server| async move {
+        animations_schritt(&server).await;
+    });
+    mit(|z| {
+        let epoche = z.epoche;
+        z.animation = Some(Animation { schichten, aufbau, epoche, aufgabe });
+    });
+}
+
+async fn animations_schritt(server: &Server) {
+    let Some((schichten, fertig, aufbau, aufgabe)) = mit(|z| {
+        let epoche = z.epoche;
+        let a = z.animation.as_mut()?;
+        if a.epoche != epoche {
+            // Jemand hat sofort wiederhergestellt (Stopp) – Animation hinfällig
+            let a = z.animation.take()?;
+            return Some((Vec::new(), true, false, a.aufgabe));
+        }
+        let mut teil = Vec::new();
+        for _ in 0..SCHICHTEN_PRO_TICK {
+            if let Some(s) = a.schichten.pop_front() {
+                teil.push(s);
+            }
+        }
+        Some((teil, a.schichten.is_empty(), a.aufbau, a.aufgabe))
+    }) else {
+        return;
+    };
+
+    let mut welten: HashMap<String, Option<welt_api::World>> = HashMap::new();
+    let mut chunks: HashMap<(String, i32, i32), Option<welt_api::Chunk>> = HashMap::new();
+    for schicht in schichten {
+        for b in schicht {
+            let welt = welten.entry(b.welt.clone()).or_insert_with(|| server.get_world_by_name(&b.welt));
+            let Some(welt) = welt.as_ref() else { continue };
+            let pos = block_pos(b.x, b.y, b.z);
+            if b.entity {
+                if aufbau {
+                    welt.set_block_state(pos, b.id, flags()).await;
+                    continue;
+                }
+                // Ohne Drops löschen, damit kein Kisteninhalt herumfliegt
+                welt.remove_block_entity(pos);
+            }
+            let (cx, cz) = (b.x.div_euclid(16), b.z.div_euclid(16));
+            match chunks.entry((b.welt.clone(), cx, cz)).or_insert_with(|| welt.get_chunk(cx, cz)) {
+                Some(chunk) => chunk.set_block_state(block_pos(b.x.rem_euclid(16), b.y, b.z.rem_euclid(16)), b.id),
+                None => welt.set_block_state(pos, b.id, flags()).await,
+            }
         }
     }
+
+    if fertig {
+        let beendet = mit(|z| {
+            if z.animation.as_ref().is_some_and(|a| a.aufgabe == aufgabe) {
+                z.animation = None;
+            }
+            true
+        });
+        cancel_task(aufgabe);
+        // Nach dem Wiederaufbau alles prüfen und die Sicherung löschen
+        if beendet && aufbau {
+            stelle_wieder_her(server).await;
+        }
+    }
+}
+
+/// Baut die entfernten Blöcke Schicht für Schicht von unten nach oben wieder auf.
+fn baue_auf_mit_animation() {
+    let Some(bloecke) = mit(|z| {
+        z.sicherung.as_ref().map(|s| {
+            s.bloecke
+                .iter()
+                .map(|b| {
+                    let (name, _) = zerlege_zustand(&b.zustand);
+                    Setzen { welt: b.welt.clone(), x: b.x, y: b.y, z: b.z, id: ziel_id(b), entity: hat_block_entity(&name) }
+                })
+                .collect::<Vec<_>>()
+        })
+    }) else {
+        return;
+    };
+    let mut bloecke = bloecke;
+    bloecke.sort_by_key(|s| s.y);
+    starte_animation(bloecke, true);
 }
 
 /// Zustands-ID, die zurückgeschrieben wird (Text bevorzugt, ID als Rückfall).

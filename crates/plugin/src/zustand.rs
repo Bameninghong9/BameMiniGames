@@ -66,6 +66,28 @@ pub struct LaufendesSpiel {
     pub aufgabe: u32,
 }
 
+/// Ein Block, der in einer Animation gesetzt wird.
+#[derive(Debug, Clone)]
+pub struct Setzen {
+    pub welt: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub id: u16,
+    /// Block mit Block-Entity (Kiste …): braucht den normalen Welt-Weg.
+    pub entity: bool,
+}
+
+pub struct Animation {
+    /// Schichten in der Reihenfolge, in der sie gesetzt werden.
+    pub schichten: std::collections::VecDeque<Vec<Setzen>>,
+    /// `true` = Wiederaufbau; danach wird die Sicherung geprüft und gelöscht.
+    pub aufbau: bool,
+    /// Epoche beim Start – ändert sie sich (Stopp), bricht die Animation ab.
+    pub epoche: u64,
+    pub aufgabe: u32,
+}
+
 #[derive(Default)]
 pub struct Zustand {
     pub einstellungen: Einstellungen,
@@ -76,6 +98,8 @@ pub struct Zustand {
     pub sicherung: Option<Sicherung>,
     /// Wird bei jedem Wiederherstellen erhöht; eine laufende Entfernung bricht dann ab.
     pub epoche: u64,
+    /// Laufende Schicht-für-Schicht-Animation (Entfernen oder Wiederaufbauen).
+    pub animation: Option<Animation>,
     /// Aufgabe, die eine liegengebliebene Sicherung regelmäßig erneut versucht.
     pub nachpruef_aufgabe: Option<u32>,
 }

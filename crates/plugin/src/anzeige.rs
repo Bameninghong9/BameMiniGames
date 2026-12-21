@@ -21,10 +21,6 @@ pub fn nachricht(inhalt: &str, farbe: NamedColor) -> TextComponent {
     benannt("[Minispiele] ", NamedColor::Gold).add_child(benannt(inhalt, farbe))
 }
 
-pub fn info(spieler: &Player, inhalt: &str) {
-    spieler.send_system_message(nachricht(inhalt, NamedColor::Gray), false);
-}
-
 pub fn erfolg(spieler: &Player, inhalt: &str) {
     spieler.send_system_message(nachricht(inhalt, NamedColor::Green), false);
 }

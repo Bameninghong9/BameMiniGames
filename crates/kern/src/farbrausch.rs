@@ -7,13 +7,13 @@
 //! ```text
 //! Pause ──▶ Farbe gerollt ──(Suchzeit)──▶ Blöcke weg ──(3 s)──▶ Blöcke zurück ──▶ Pause …
 //! ```
-//! Ist das Intervall kürzer als Suchzeit + 3 s, dauert die Pause mindestens 1 s.
+//! Ist das Intervall kürzer als Suchzeit + 10 s, dauert die Pause trotzdem mindestens 3 s.
 
 use crate::farben::Farbe;
 use crate::zufall::Zufall;
 
 /// Wie lange die Blöcke verschwunden bleiben (Sekunden).
-pub const WEG_SEKUNDEN: u64 = 3;
+pub const WEG_SEKUNDEN: u64 = 10;
 
 /// Vorlauf nach dem Start bis zur ersten Farbe (Sekunden).
 pub const VORLAUF_SEKUNDEN: u64 = 5;
@@ -133,7 +133,7 @@ impl Farbrausch {
                 let pause = intervall
                     .saturating_sub(suchzeit)
                     .saturating_sub(WEG_SEKUNDEN)
-                    .max(1);
+                    .max(3); // Zeit für das Wiederaufbauen Schicht für Schicht
                 self.phase = Phase::Pause { rest: pause };
                 ereignisse.push(Ereignis::BloeckeWiederherstellen);
             }
@@ -260,8 +260,8 @@ mod tests {
     fn kurzes_intervall_hat_trotzdem_pause() {
         let mut z = Zufall::neu(4);
         let mut s = spiel(&["a"]);
-        // Intervall 6 s, Suchzeit 5 s: Runde dauert 5 + 3 + 1 = 9 s
-        let e = laufen(&mut s, VORLAUF_SEKUNDEN + 9, 6, 5, &mut z);
+        // Intervall 6 s, Suchzeit 5 s: Runde dauert 5 + WEG_SEKUNDEN + 3 s Pause
+        let e = laufen(&mut s, VORLAUF_SEKUNDEN + 5 + WEG_SEKUNDEN + 3, 6, 5, &mut z);
         let gerollt = e.iter().filter(|(_, e)| matches!(e, Ereignis::FarbeGerollt { .. })).count();
         assert_eq!(gerollt, 2);
     }

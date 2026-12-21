@@ -15,8 +15,6 @@ use std::collections::BTreeMap;
 
 /// Namensraum der Dialog-Aktionen dieses Plugins.
 pub const AKTION_PRAEFIX: &str = "bameminigames:eingabe/";
-/// Aktion für „Abbrechen“.
-pub const AKTION_ABBRECHEN: &str = "bameminigames:eingabe_abbrechen";
 /// Schlüssel des Textfelds.
 pub const FELD: &str = "wert";
 
@@ -42,7 +40,6 @@ pub fn snbt_text(text: &str) -> String {
 pub const SCHRIFT: &str = "bameminigames:dialog";
 const TAFEL: char = '\u{E100}';
 const KNOPF_OK: char = '\u{E101}';
-const KNOPF_ABBRECHEN: char = '\u{E102}';
 /// Breite (Vorschub) der Tafel-Grafik: 240 Pixel + 1.
 const TAFEL_BREITE: i32 = 241;
 /// Vorschub der Knopf-Grafiken: 145 Pixel + 1 – passt genau in einen 150 breiten Knopf, ohne
@@ -115,7 +112,8 @@ fn knopf(grafik: char, text: &str) -> String {
 }
 
 /// Baut das Eingabefenster: Metalltafel mit Überschrift und zwei Zeilen Text, darunter das
-/// Textfeld und die Knöpfe „Speichern“ (grün) und „Abbrechen“ (rot).
+/// Textfeld und direkt darunter ein grüner OK-Knopf. Es gibt keinen Knopf unten am Rand;
+/// ESC schließt das Fenster ohne Änderung.
 ///
 /// `ziel` landet in der Aktions-ID (`bameminigames:eingabe/<ziel>`) und sagt dem Plugin,
 /// welche Einstellung gemeint ist.
@@ -131,17 +129,15 @@ pub fn eingabe_dialog_snbt(ueberschrift: &str, zeilen: [&str; 2], startwert: &st
     teile.push(teil_schrift(&abstand(b)));
     let tafel = zusammen(teile);
     format!(
-        "{{type:\"minecraft:confirmation\",title:{titel},\
+        "{{type:\"minecraft:multi_action\",title:{titel},\
 body:[{{type:\"minecraft:plain_message\",width:{breite},contents:{tafel}}}],\
 inputs:[{{type:\"minecraft:text\",key:\"{FELD}\",label:\"\",label_visible:0b,width:200,initial:{startwert},max_length:32}}],\
-yes:{{label:{ok},width:150,action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_PRAEFIX}{ziel}\"}}}},\
-no:{{label:{abbrechen},width:150,action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_ABBRECHEN}\"}}}},\
+columns:1,actions:[{{label:{ok},width:150,action:{{type:\"minecraft:dynamic/custom\",id:\"{AKTION_PRAEFIX}{ziel}\"}}}}],\
 can_close_with_escape:1b,pause:0b,after_action:\"close\"}}",
         titel = snbt_text(ueberschrift),
         breite = b + 10,
         startwert = snbt_text(startwert),
-        ok = knopf(KNOPF_OK, "SPEICHERN"),
-        abbrechen = knopf(KNOPF_ABBRECHEN, "ABBRECHEN"),
+        ok = knopf(KNOPF_OK, "OK"),
     )
 }
 
