@@ -131,6 +131,15 @@ Farbe gehört. Blöcke ohne Farbe (z. B. Grundgestein) verschwinden bei jeder Fa
 Lade `bameminigames.wasm` aus dem neuesten GitHub-Release in den Plugin-Ordner von Pumpkin. Das Plugin
 verlangt nur die Rechte `fs.read.data` und `fs.write.data` für seinen Datenordner, aber kein Netzwerk.
 
+Läuft der Server ohne interaktive Konsole (z. B. über ein Panel), kann niemand diese Rechte beim Laden
+bestätigen. Pumpkin überspringt das Plugin dann mit „Permission denied for plugin "bameminigames"“.
+Trage die Rechte deshalb vorab in `pumpkin.toml` ein und starte den Server neu:
+
+```toml
+[plugins.overrides."bameminigames"]
+allowed_permissions = ["fs.read.data", "fs.write.data"]
+```
+
 ## Selbst bauen
 
 ```bash
