@@ -9,8 +9,6 @@
 //! ```
 //! Ist das Intervall kürzer als Suchzeit + 3 s, dauert die Pause mindestens 1 s.
 
-use std::collections::BTreeSet;
-
 use crate::farben::Farbe;
 use crate::zufall::Zufall;
 
@@ -36,7 +34,7 @@ pub enum Phase {
 /// Was das Plugin jetzt tun soll.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ereignis {
-    /// Neue Farbe: großer Titel für alle im Spielfeld.
+    /// Neue Farbe: großer Titel für alle auf dem Server.
     FarbeGerollt { farbe: Farbe, suchzeit: u64 },
     /// Restzeit anzeigen (Actionbar), `ton` = letzte Sekunden mit Ton.
     Countdown { farbe: Farbe, rest: u64, ton: bool },
@@ -48,51 +46,24 @@ pub enum Ereignis {
     KeineFarbeErlaubt,
 }
 
-/// Ergebnis, wenn sich die Teilnehmerliste ändert.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Ergebnis {
-    /// Spiel läuft weiter.
-    Weiter,
-    /// Nur noch einer übrig – gewonnen.
-    Sieger(String),
-    /// Niemand mehr übrig.
-    KeinerMehr,
-    /// Der Spieler war gar nicht dabei.
-    NichtDabei,
-}
-
 #[derive(Debug, Clone)]
 pub struct Farbrausch {
     phase: Phase,
     letzte_farbe: Option<Farbe>,
-    teilnehmer: BTreeSet<String>,
-    /// Höchste Teilnehmerzahl – nur wer gegen andere gespielt hat, kann „gewinnen“.
-    max_teilnehmer: usize,
 }
 
 impl Farbrausch {
-    pub fn neu<I: IntoIterator<Item = String>>(teilnehmer: I) -> Self {
-        let teilnehmer: BTreeSet<String> = teilnehmer.into_iter().collect();
+    pub fn neu() -> Self {
         Farbrausch {
             phase: Phase::Pause {
                 rest: VORLAUF_SEKUNDEN,
             },
             letzte_farbe: None,
-            max_teilnehmer: teilnehmer.len(),
-            teilnehmer,
         }
     }
 
     pub fn phase(&self) -> Phase {
         self.phase
-    }
-
-    pub fn teilnehmer(&self) -> impl Iterator<Item = &String> {
-        self.teilnehmer.iter()
-    }
-
-    pub fn ist_dabei(&self, name: &str) -> bool {
-        self.teilnehmer.contains(name)
     }
 
     /// Sind gerade Blöcke entfernt?
@@ -169,30 +140,6 @@ impl Farbrausch {
         }
         ereignisse
     }
-
-    /// Spieler macht (neu) mit.
-    pub fn beitreten(&mut self, name: &str) -> bool {
-        let neu = self.teilnehmer.insert(name.to_string());
-        self.max_teilnehmer = self.max_teilnehmer.max(self.teilnehmer.len());
-        neu
-    }
-
-    /// Spieler ist raus (gefallen, verlassen, Server verlassen).
-    pub fn ausscheiden(&mut self, name: &str) -> Ergebnis {
-        if !self.teilnehmer.remove(name) {
-            return Ergebnis::NichtDabei;
-        }
-        match self.teilnehmer.len() {
-            0 => Ergebnis::KeinerMehr,
-            1 if self.max_teilnehmer >= 2 => self
-                .teilnehmer
-                .iter()
-                .next()
-                .cloned()
-                .map_or(Ergebnis::KeinerMehr, Ergebnis::Sieger),
-            _ => Ergebnis::Weiter,
-        }
-    }
 }
 
 /// Zufällige erlaubte Farbe, nie zweimal hintereinander dieselbe (sofern es eine andere gibt).
@@ -215,8 +162,8 @@ pub fn waehle_farbe(erlaubt: &[Farbe], letzte: Option<Farbe>, zufall: &mut Zufal
 mod tests {
     use super::*;
 
-    fn spiel(namen: &[&str]) -> Farbrausch {
-        Farbrausch::neu(namen.iter().map(|n| n.to_string()))
+    fn spiel(_namen: &[&str]) -> Farbrausch {
+        Farbrausch::neu()
     }
 
     /// Lässt das Spiel `n` Sekunden laufen und sammelt alle Ereignisse.
@@ -317,25 +264,5 @@ mod tests {
         let e = laufen(&mut s, VORLAUF_SEKUNDEN + 9, 6, 5, &mut z);
         let gerollt = e.iter().filter(|(_, e)| matches!(e, Ereignis::FarbeGerollt { .. })).count();
         assert_eq!(gerollt, 2);
-    }
-
-    #[test]
-    fn sieger_und_ausscheiden() {
-        let mut s = spiel(&["a", "b", "c"]);
-        assert_eq!(s.ausscheiden("x"), Ergebnis::NichtDabei);
-        assert_eq!(s.ausscheiden("a"), Ergebnis::Weiter);
-        assert_eq!(s.ausscheiden("b"), Ergebnis::Sieger("c".into()));
-    }
-
-    #[test]
-    fn alleine_gibt_es_keinen_sieger() {
-        let mut s = spiel(&["a"]);
-        assert_eq!(s.ausscheiden("a"), Ergebnis::KeinerMehr);
-
-        // Wer später dazukommt, zählt mit
-        let mut s = spiel(&["a"]);
-        assert!(s.beitreten("b"));
-        assert!(!s.beitreten("b"));
-        assert_eq!(s.ausscheiden("b"), Ergebnis::Sieger("a".into()));
     }
 }

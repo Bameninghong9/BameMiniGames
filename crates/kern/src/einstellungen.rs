@@ -6,7 +6,6 @@
 use serde::{Deserialize, Serialize};
 
 use crate::farben::Farbe;
-use crate::spielfeld::{MAX_HOEHE, Spielfeld};
 use crate::zeit::{formatiere_dauer, parse_dauer, pruefe_zeiten};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,12 +31,8 @@ pub struct FarbrauschEinstellungen {
     /// Wie lange man Zeit hat, auf die Farbe zu gehen.
     #[serde(with = "dauer_text")]
     pub suchzeit: u64,
-    /// Anzahl Schichten des Spielfelds (ab der Ebene nach unten).
-    pub hoehe: i32,
     /// Farben, die gerollt werden dürfen.
     pub farben: Vec<Farbe>,
-    /// Gesetztes Spielfeld, falls schon eines festgelegt wurde.
-    pub spielfeld: Option<Spielfeld>,
 }
 
 impl Default for FarbrauschEinstellungen {
@@ -45,9 +40,7 @@ impl Default for FarbrauschEinstellungen {
         FarbrauschEinstellungen {
             intervall: 30,
             suchzeit: 10,
-            hoehe: 1,
             farben: Farbe::ALLE.to_vec(),
-            spielfeld: None,
         }
     }
 }
@@ -85,11 +78,6 @@ impl FarbrauschEinstellungen {
         Ok(wert)
     }
 
-    pub fn setze_hoehe(&mut self, hoehe: i32) -> i32 {
-        self.hoehe = hoehe.clamp(1, MAX_HOEHE);
-        self.hoehe
-    }
-
     /// Korrigiert unsinnige Werte (z. B. von Hand bearbeitete Datei). Gibt Hinweise zurück.
     pub fn bereinigen(&mut self) -> Vec<String> {
         let mut hinweise = Vec::new();
@@ -104,10 +92,6 @@ impl FarbrauschEinstellungen {
             ));
             self.intervall = standard.intervall;
             self.suchzeit = standard.suchzeit;
-        }
-        if self.hoehe != self.hoehe.clamp(1, MAX_HOEHE) {
-            hinweise.push(format!("Höhe {} ist ungültig, erlaubt sind 1–{MAX_HOEHE}.", self.hoehe));
-            self.setze_hoehe(self.hoehe);
         }
         self.farben.sort();
         self.farben.dedup();
@@ -170,9 +154,8 @@ mod tests {
     }
 
     #[test]
-    fn mit_spielfeld() {
+    fn geaenderte_werte() {
         let mut e = Einstellungen::default();
-        e.farbrausch.spielfeld = Some(Spielfeld::um_position("minecraft:overworld", 3.0, 70.0, -9.0));
         e.farbrausch.farbe_umschalten(Farbe::Rot);
         e.farbrausch.setze_intervall("1m30s").unwrap();
         let (gelesen, _) = Einstellungen::aus_toml(&e.als_toml());
@@ -193,10 +176,10 @@ mod tests {
     #[test]
     fn unpassende_zeiten_werden_korrigiert() {
         let (e, hinweise) = Einstellungen::aus_toml("[farbrausch]\nintervall = \"5s\"\nsuchzeit = \"10s\"\nhoehe = 50\n");
+        // Alte Felder (hoehe, spielfeld) stören nicht
         assert_eq!(e.farbrausch.intervall, 30);
         assert_eq!(e.farbrausch.suchzeit, 10);
-        assert_eq!(e.farbrausch.hoehe, MAX_HOEHE);
-        assert_eq!(hinweise.len(), 2);
+        assert_eq!(hinweise.len(), 1);
     }
 
     #[test]

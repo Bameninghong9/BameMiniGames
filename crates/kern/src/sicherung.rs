@@ -12,12 +12,14 @@
 //! Format (eine Zeile pro Block, bewusst einfach und von Hand lesbar):
 //! ```text
 //! # BameMiniGames – Sicherung, bitte nicht bearbeiten
-//! welt minecraft:overworld
+//! welt minecraft:overworld          (gilt für alle folgenden Zeilen)
 //! 10 64 -3 1234 minecraft:oak_log[axis=y]
 //! ```
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GesicherterBlock {
+    /// Name der Welt, z. B. `minecraft:overworld`.
+    pub welt: String,
     pub x: i32,
     pub y: i32,
     pub z: i32,
@@ -29,16 +31,12 @@ pub struct GesicherterBlock {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Sicherung {
-    pub welt: String,
     pub bloecke: Vec<GesicherterBlock>,
 }
 
 impl Sicherung {
-    pub fn neu(welt: &str) -> Self {
-        Sicherung {
-            welt: welt.to_string(),
-            bloecke: Vec::new(),
-        }
+    pub fn neu() -> Self {
+        Sicherung::default()
     }
 
     pub fn ist_leer(&self) -> bool {
@@ -47,8 +45,12 @@ impl Sicherung {
 
     pub fn als_text(&self) -> String {
         let mut text = String::from("# BameMiniGames – Sicherung, bitte nicht bearbeiten\n");
-        text.push_str(&format!("welt {}\n", self.welt));
+        let mut welt = None;
         for b in &self.bloecke {
+            if welt != Some(&b.welt) {
+                text.push_str(&format!("welt {}\n", b.welt));
+                welt = Some(&b.welt);
+            }
             text.push_str(&format!("{} {} {} {} {}\n", b.x, b.y, b.z, b.id, b.zustand));
         }
         text
@@ -59,16 +61,17 @@ impl Sicherung {
     pub fn aus_text(text: &str) -> (Sicherung, usize) {
         let mut sicherung = Sicherung::default();
         let mut kaputt = 0;
+        let mut welt = String::new();
         for zeile in text.lines() {
             let zeile = zeile.trim();
             if zeile.is_empty() || zeile.starts_with('#') {
                 continue;
             }
-            if let Some(welt) = zeile.strip_prefix("welt ") {
-                sicherung.welt = welt.trim().to_string();
+            if let Some(w) = zeile.strip_prefix("welt ") {
+                welt = neue_welt(w);
                 continue;
             }
-            match Self::lies_block(zeile) {
+            match Self::lies_block(zeile, &welt) {
                 Some(b) => sicherung.bloecke.push(b),
                 None => kaputt += 1,
             }
@@ -76,7 +79,10 @@ impl Sicherung {
         (sicherung, kaputt)
     }
 
-    fn lies_block(zeile: &str) -> Option<GesicherterBlock> {
+    fn lies_block(zeile: &str, welt: &str) -> Option<GesicherterBlock> {
+        if welt.is_empty() {
+            return None;
+        }
         let mut teile = zeile.splitn(5, ' ');
         let x = teile.next()?.parse().ok()?;
         let y = teile.next()?.parse().ok()?;
@@ -86,8 +92,12 @@ impl Sicherung {
         if zustand.is_empty() {
             return None;
         }
-        Some(GesicherterBlock { x, y, z, id, zustand })
+        Some(GesicherterBlock { welt: welt.to_string(), x, y, z, id, zustand })
     }
+}
+
+fn neue_welt(w: &str) -> String {
+    w.trim().to_string()
 }
 
 /// Baut aus Blockname und Eigenschaften den Zustandstext `name[a=b,c=d]`.
@@ -119,12 +129,16 @@ pub fn zerlege_zustand(zustand: &str) -> (String, Vec<(String, String)>) {
 mod tests {
     use super::*;
 
+    fn block(welt: &str, x: i32, zustand: &str) -> GesicherterBlock {
+        GesicherterBlock { welt: welt.into(), x, y: 64, z: -3, id: 7, zustand: zustand.into() }
+    }
+
     fn beispiel() -> Sicherung {
         Sicherung {
-            welt: "minecraft:overworld".into(),
             bloecke: vec![
-                GesicherterBlock { x: 10, y: 64, z: -3, id: 1234, zustand: "minecraft:oak_log[axis=y]".into() },
-                GesicherterBlock { x: -16, y: 63, z: 31, id: 1, zustand: "minecraft:stone".into() },
+                block("minecraft:overworld", 10, "minecraft:oak_log[axis=y]"),
+                block("minecraft:overworld", -16, "minecraft:stone"),
+                block("minecraft:the_nether", 3, "minecraft:netherrack"),
             ],
         }
     }
@@ -142,7 +156,7 @@ mod tests {
         let mut text = beispiel().als_text();
         text.push_str("5 6 7\nmuell\n");
         let (gelesen, kaputt) = Sicherung::aus_text(&text);
-        assert_eq!(gelesen.bloecke.len(), 2);
+        assert_eq!(gelesen.bloecke.len(), 3);
         assert_eq!(kaputt, 2);
     }
 

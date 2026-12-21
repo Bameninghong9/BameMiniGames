@@ -6,7 +6,7 @@
 //! benötigten Werte herauskopieren, dann awaiten.
 
 use std::sync::{LazyLock, Mutex, PoisonError};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bameminigames_kern::einstellungen::Einstellungen;
 use bameminigames_kern::farbrausch::Farbrausch;
@@ -62,8 +62,6 @@ impl EingabeZiel {
 pub struct LaufendesSpiel {
     pub spiel: Farbrausch,
     pub zufall: Zufall,
-    /// Zählt die 5-Tick-Schritte; jeder vierte ist eine volle Sekunde.
-    pub schritte: u64,
     /// ID der wiederholten Scheduler-Aufgabe.
     pub aufgabe: u32,
 }
@@ -72,8 +70,6 @@ pub struct LaufendesSpiel {
 pub struct Zustand {
     pub einstellungen: Einstellungen,
     pub spiel: Option<LaufendesSpiel>,
-    /// Spieler, die sich mit /minigames join angemeldet haben.
-    pub angemeldet: BTreeSet<String>,
     pub menues: BTreeMap<String, OffenesMenue>,
     pub eingaben: BTreeMap<String, EingabeZiel>,
     /// Entfernte Blöcke, die noch zurückgeschrieben werden müssen.

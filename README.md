@@ -7,34 +7,31 @@ Das Plugin ist eine WASM-Komponente für `wasm32-wasip3`.
 
 ## Farbrausch – so geht's
 
-1. In festen Abständen (**Intervall**) wird eine zufällige Farbe gerollt, nie zweimal hintereinander dieselbe.
-2. Alle im Spielfeld sehen einen großen Titel in der Farbe (z. B. **GRÜN**) und in der Actionbar
-   einen Countdown für die **Suchzeit**. Die letzten 3 Sekunden ticken mit Ton.
-3. Ist die Zeit um, verschwinden im Spielfeld alle Blöcke, die nicht zur Farbe passen.
-4. Nach 3 Sekunden sind alle Blöcke wieder genau so da wie vorher.
-5. Wer unter die Spielfeld-Ebene fällt, ist raus: Alle bekommen eine Nachricht, und der Spieler wird
-   zum Spawn des Spielfelds teleportiert. Bleibt nur einer übrig, hat er gewonnen.
+Farbrausch gilt für **alle, die auf dem Server sind**. Man muss sich nicht anmelden.
 
-Mitspieler sind alle, die sich mit `/minigames join` angemeldet haben, plus alle, die beim Start im
-Spielfeld stehen. Wer allein startet, kann nicht „gewinnen“: Das Spiel läuft dann, bis er herausfällt.
+1. In festen Abständen (**Intervall**) wird eine zufällige Farbe gerollt, nie zweimal hintereinander dieselbe.
+2. Alle sehen einen großen Titel in der Farbe (z. B. **GRÜN**) und in der Actionbar einen Countdown
+   für die **Suchzeit**. Die letzten 3 Sekunden ticken mit Ton.
+3. Ist die Zeit um, verschwinden **um jeden Spieler herum** alle Blöcke, die nicht zur Farbe passen:
+   in den 2×2 Chunks (32×32 Blöcke), in denen er steht, die 6 Schichten unter seinen Füßen.
+4. Nach 3 Sekunden sind alle Blöcke wieder genau so da wie vorher.
+
+Nie entfernt werden Blöcke mit Inhalt (Kisten, Fässer, Öfen, Trichter, Schilder, Betten …),
+Flüssigkeiten, Portale und Grundgestein. Ihr Inhalt ginge beim Zurücksetzen sonst verloren.
 
 ## Befehle
 
 | Befehl | Wer | Was |
 |---|---|---|
-| `/minigames` | alle | Hilfe und Status |
-| `/minigames join` | alle | bei Farbrausch mitspielen (Teleport zum Spawn des Spielfelds) |
-| `/minigames leave` | alle | nicht mehr mitspielen |
 | `/adminminigames` | Admins | öffnet das Admin-Menü |
 | `/adminminigames start farbrausch` | Admins, Konsole | Farbrausch starten |
-| `/adminminigames stop farbrausch` | Admins, Konsole | Farbrausch stoppen, Spielfeld zurücksetzen |
+| `/adminminigames stop farbrausch` | Admins, Konsole | Farbrausch stoppen, alle Blöcke zurücksetzen |
 
 ## Rechte
 
 | Recht | Standard |
 |---|---|
 | `bameminigames:admin` | Op-Level 2 oder höher |
-| `bameminigames:spielen` | alle |
 
 ## Admin-Menü
 
@@ -44,16 +41,12 @@ Spielfeld stehen. Wer allein startet, kann nicht „gewinnen“: Das Spiel läuf
 
 | Knopf | Funktion |
 |---|---|
-| Farbstoff oben rechts | Start/Stopp (grün = läuft, grau = gestoppt) |
-| Uhr – *Intervall* | wie oft eine Farbe gerollt wird |
-| Kompass – *Suchzeit* | wie lange man Zeit hat, auf die Farbe zu gehen |
-| Grasblock – *Spielfeld hier setzen* | 2×2 Chunks (32×32 Blöcke) um deine Position, Ebene = Block unter deinen Füßen |
-| Bett – *Spawn hier setzen* | wohin Spieler beim Beitreten und Ausscheiden kommen (Standard: Mitte des Spielfelds) |
-| Leiter – *Höhe* | Schichten ab der Ebene nach unten (1–10, Standard 1). Linksklick +1, Rechtsklick −1 |
-| Wolle / Farbstoff je Farbe | Farbe an (grüner Farbstoff) oder aus (grauer Farbstoff) |
+| Oben rechts | Start/Stopp |
+| *Intervall* | wie oft eine Farbe gerollt wird |
+| *Suchzeit* | wie lange man Zeit hat, auf die Farbe zu gehen |
+| Farbfeld und Schalter je Farbe | Farbe an oder aus |
 
-Die aktuellen Werte stehen im Item-Namen und in der Beschreibung. Items lassen sich nicht herausnehmen.
-Spielfeld und Höhe kann man nur ändern, wenn das Spiel gestoppt ist.
+Die aktuellen Werte stehen im Namen und in der Beschreibung der Knöpfe. Items lassen sich nicht herausnehmen.
 
 ### Zeiten eingeben
 
@@ -83,21 +76,14 @@ sofort gespeichert, beim Start wird die Datei geladen. Man kann sie auch von Han
 [farbrausch]
 intervall = "30s"
 suchzeit = "10s"
-hoehe = 1
 farben = ["weiss", "orange", "magenta", "hellblau", "gelb", "hellgruen", "rosa", "grau",
           "hellgrau", "tuerkis", "violett", "blau", "braun", "gruen", "rot", "schwarz"]
 
-[farbrausch.spielfeld]
-welt = "world"
-x_min = -16
-z_min = 0
-y_ebene = 64
-spawn = [0.0, 65.0, 16.0]
 ```
 
 Ungültige Werte werden beim Laden durch Standardwerte ersetzt, und im Server-Log steht ein Hinweis.
 
-### Schutz des Spielfelds
+### Schutz der Welt
 
 Bevor Blöcke verschwinden, sichert das Plugin sie in `plugins/data/bameminigames/wiederherstellen.txt`
 (Position, Zustands-ID und Zustand als Text). Klappt das Sichern nicht, wird nichts entfernt. Die Datei
@@ -124,7 +110,7 @@ Farbe, dazu einige natürliche Blöcke, zum Beispiel:
 
 Die vollständige Tabelle steht in [`crates/kern/src/farbtabelle.rs`](crates/kern/src/farbtabelle.rs).
 Neue Blöcke trägst du dort bei der passenden Farbe ein. Ein Test prüft, dass jeder Block nur zu einer
-Farbe gehört. Blöcke ohne Farbe (z. B. Grundgestein) verschwinden bei jeder Farbe.
+Farbe gehört. Blöcke ohne Farbe verschwinden bei jeder Farbe.
 
 ## Installation
 
@@ -158,7 +144,7 @@ Pumpkin 0.3.0 kann solche Plugins nicht laden.
 ### Aufbau
 
 ```
-crates/kern     reine Logik mit Unit-Tests: Zeitformat, Farben, Farbtabelle, Spielfeld,
+crates/kern     reine Logik mit Unit-Tests: Zeitformat, Farben, Farbtabelle, Bereich,
                 Spielzustand, Sicherung, Einstellungen, Dialog-SNBT/NBT
 crates/plugin   Anbindung an Pumpkin: Befehle, Menü, Events, Scheduler, Dateien
 ```

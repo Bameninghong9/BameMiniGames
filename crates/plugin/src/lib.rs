@@ -54,12 +54,7 @@ impl Plugin for BameMiniGames {
             default: PermissionDefault::Op(PermissionLevel::Two),
             children: Vec::new(),
         })?;
-        context.register_permission(&Permission {
-            node: befehle::RECHT_SPIELEN.into(),
-            description: "Darf /minigames join und leave nutzen".into(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        })?;
+
 
         // 3. Befehle und Events
         befehle::registriere(&context).await;
@@ -83,7 +78,7 @@ impl Plugin for BameMiniGames {
         // Spiel stoppen und Feld zurücksetzen; klappt das nicht, bleibt die Sicherungsdatei liegen
         spiel::stoppe(&server, Some("Farbrausch wurde beendet (Plugin wird entladen).")).await;
         if !spiel::stelle_wieder_her(&server).await {
-            protokoll::warnung("Spielfeld nicht vollständig zurückgesetzt – wird beim nächsten Laden repariert.");
+            protokoll::warnung("Nicht alle Blöcke zurückgesetzt – wird beim nächsten Laden repariert.");
         }
         let _ = mit(|z| speicher::speichere_einstellungen(&z.einstellungen));
         Ok(())

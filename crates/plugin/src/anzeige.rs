@@ -2,7 +2,7 @@
 
 use pumpkin_plugin_api::common::{NamedColor, RgbColor};
 use pumpkin_plugin_api::host::sounds::{Sound, SoundCategory};
-use pumpkin_plugin_api::{ItemStack, ItemStackExt as _, Player, Server, TextComponent};
+use pumpkin_plugin_api::{ItemStack, Player, Server, TextComponent};
 
 pub fn text(inhalt: &str) -> TextComponent {
     TextComponent::text(inhalt)

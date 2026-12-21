@@ -129,7 +129,7 @@ impl EventHandler<DialogClickActionEvent> for DialogKlick {
     }
 }
 
-/// Server verlassen: aus Menü, Eingabe und Spiel austragen.
+/// Server verlassen: offenes Menü und Eingabe vergessen.
 pub struct Verlassen;
 
 impl EventHandler<PlayerLeaveEvent> for Verlassen {
@@ -141,22 +141,6 @@ impl EventHandler<PlayerLeaveEvent> for Verlassen {
         mit(|z| {
             z.menues.remove(&name);
             z.eingaben.remove(&name);
-        });
-        // Die eigentliche Spiel-Logik später, damit der Spieler sicher weg ist
-        schedule_delayed_task(1, move |server| async move {
-            let im_spiel = mit(|z| z.spiel.as_ref().is_some_and(|l| l.spiel.ist_dabei(&name)));
-            if im_spiel {
-                // Angemeldet bleiben – nur aus der laufenden Runde nehmen
-                let ergebnis = mit(|z| z.spiel.as_mut().map(|l| l.spiel.ausscheiden(&name)));
-                if let Some(e) = ergebnis {
-                    crate::anzeige::an_alle(
-                        &server,
-                        &format!("{name} hat den Server verlassen und ist raus."),
-                        pumpkin_plugin_api::common::NamedColor::Gray,
-                    );
-                    spiel::beende_wenn_noetig(&server, e).await;
-                }
-            }
         });
     }
 }

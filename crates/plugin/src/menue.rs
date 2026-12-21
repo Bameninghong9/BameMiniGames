@@ -3,7 +3,7 @@
 //! Aufbau der Seite „Farbrausch“ (9×6):
 //! ```text
 //! Reihe 0:  [Zurück] . . . [Info] . . . [Start/Stopp]
-//! Reihe 1:  . [Intervall] . [Suchzeit] . [Spielfeld] [Spawn] [Höhe] .
+//! Reihe 1:  . . . [Intervall] . [Suchzeit] . . .
 //! Reihe 2:  Wolle Farbe 1–8          Reihe 3: Schalter Farbe 1–8
 //! Reihe 4:  Wolle Farbe 9–16         Reihe 5: Schalter Farbe 9–16
 //! ```
@@ -11,7 +11,6 @@
 //! (siehe [`crate::ereignisse`]), damit der blockierende Event-Handler sofort fertig ist.
 
 use bameminigames_kern::farben::Farbe;
-use bameminigames_kern::spielfeld::{MAX_HOEHE, Spielfeld};
 use bameminigames_kern::zeit::formatiere_dauer;
 use pumpkin_plugin_api::common::{ClickType, NamedColor};
 use pumpkin_plugin_api::gui::Gui;
@@ -26,11 +25,8 @@ const START_FARBRAUSCH: u32 = 13;
 const ZURUECK: u32 = 0;
 const INFO: u32 = 4;
 const START_STOPP: u32 = 8;
-const INTERVALL: u32 = 10;
-const SUCHZEIT: u32 = 12;
-const SPIELFELD: u32 = 14;
-const SPAWN: u32 = 15;
-const HOEHE: u32 = 16;
+const INTERVALL: u32 = 12;
+const SUCHZEIT: u32 = 14;
 
 /// Slot der Wolle (Anzeige) und des Schalters einer Farbe.
 fn farb_slots(farbe: Farbe) -> (u32, u32) {
@@ -93,17 +89,6 @@ async fn start_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     vec![(START_FARBRAUSCH, icon("farbrausch", name, &zeilen).await)]
 }
 
-fn feld_beschreibung(feld: &Option<Spielfeld>) -> Vec<String> {
-    match feld {
-        Some(f) => vec![
-            format!("Welt: {}", f.welt),
-            format!("X {} bis {}, Z {} bis {}", f.x_min, f.x_max(), f.z_min, f.z_max()),
-            format!("Ebene: Y {}", f.y_ebene),
-        ],
-        None => vec!["Noch nicht gesetzt".into()],
-    }
-}
-
 async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
     let einst = mit(|z| z.einstellungen.farbrausch.clone());
     let laeuft = spiel::laeuft();
@@ -143,43 +128,6 @@ async fn farbrausch_items() -> Vec<(u32, pumpkin_plugin_api::ItemStack)> {
         .await,
     ));
 
-    let mut feld_zeilen = feld_beschreibung(&einst.spielfeld);
-    feld_zeilen.push(String::new());
-    feld_zeilen.push("Klicken: 2×2 Chunks um deine Position,".into());
-    feld_zeilen.push("Ebene = Block unter deinen Füßen".into());
-    let feld_refs: Vec<&str> = feld_zeilen.iter().map(String::as_str).collect();
-    items.push((
-        SPIELFELD,
-        icon("spielfeld", benannt("Spielfeld hier setzen", NamedColor::Aqua), &feld_refs).await,
-    ));
-
-    let spawn_zeile = einst
-        .spielfeld
-        .as_ref()
-        .map(|f| format!("Aktuell: {:.1} / {:.1} / {:.1}", f.spawn[0], f.spawn[1], f.spawn[2]))
-        .unwrap_or_else(|| "Erst ein Spielfeld setzen".into());
-    items.push((
-        SPAWN,
-        icon(
-            "spawn",
-            benannt("Spawn hier setzen", NamedColor::Aqua),
-            &[&spawn_zeile, "Hierhin kommen Spieler beim Beitreten", "und wenn sie raus sind"],
-        )
-        .await,
-    ));
-
-    let hoehe_name = format!("Höhe: {} Schicht{}", einst.hoehe, if einst.hoehe == 1 { "" } else { "en" });
-    let grenze = format!("1 bis {MAX_HOEHE} Schichten ab der Ebene nach unten");
-    items.push((
-        HOEHE,
-        icon(
-            "hoehe",
-            benannt(&hoehe_name, NamedColor::Aqua),
-            &[&grenze, "", "Linksklick: +1", "Rechtsklick: −1"],
-        )
-        .await,
-    ));
-
     for farbe in Farbe::ALLE {
         let (slot_wolle, slot_schalter) = farb_slots(farbe);
         let an = einst.farbe_erlaubt(farbe);
@@ -213,7 +161,7 @@ pub async fn klick(server: &Server, spieler: &Player, seite: Seite, slot: u32, a
     }
 }
 
-async fn farbrausch_klick(server: &Server, spieler: &Player, slot: u32, art: ClickType) {
+async fn farbrausch_klick(server: &Server, spieler: &Player, slot: u32, _art: ClickType) {
     match slot {
         ZURUECK => return oeffne(spieler, Seite::Start).await,
         START_STOPP => {
@@ -228,57 +176,6 @@ async fn farbrausch_klick(server: &Server, spieler: &Player, slot: u32, art: Cli
         }
         INTERVALL => return eingabe::starte(server, spieler, EingabeZiel::Intervall).await,
         SUCHZEIT => return eingabe::starte(server, spieler, EingabeZiel::Suchzeit).await,
-        SPIELFELD => {
-            if spiel::laeuft() {
-                anzeige::fehler(spieler, "Das Spielfeld kann nur geändert werden, wenn das Spiel gestoppt ist.");
-            } else {
-                let (x, y, z) = spieler.get_position();
-                let welt = spieler.get_world().get_name();
-                let feld = Spielfeld::um_position(&welt, x, y, z);
-                let meldung = format!(
-                    "Spielfeld gesetzt: X {}–{}, Z {}–{}, Ebene Y {}.",
-                    feld.x_min,
-                    feld.x_max(),
-                    feld.z_min,
-                    feld.z_max(),
-                    feld.y_ebene
-                );
-                aendere(spieler, |e| e.farbrausch.spielfeld = Some(feld));
-                anzeige::erfolg(spieler, &meldung);
-            }
-        }
-        SPAWN => {
-            let (x, y, z) = spieler.get_position();
-            let welt = spieler.get_world().get_name();
-            let ok = mit(|zst| match &zst.einstellungen.farbrausch.spielfeld {
-                Some(f) => f.welt == welt,
-                None => false,
-            });
-            if ok {
-                aendere(spieler, |e| {
-                    if let Some(f) = e.farbrausch.spielfeld.as_mut() {
-                        f.spawn = [x, y, z];
-                    }
-                });
-                anzeige::erfolg(spieler, "Spawn des Spielfelds gesetzt.");
-            } else {
-                anzeige::fehler(spieler, "Setze zuerst ein Spielfeld in dieser Welt.");
-            }
-        }
-        HOEHE => {
-            if spiel::laeuft() {
-                anzeige::fehler(spieler, "Die Höhe kann nur geändert werden, wenn das Spiel gestoppt ist.");
-            } else {
-                let delta = match art {
-                    ClickType::Right | ClickType::ShiftRight => -1,
-                    _ => 1,
-                };
-                aendere(spieler, |e| {
-                    let neu = e.farbrausch.hoehe + delta;
-                    e.farbrausch.setze_hoehe(neu);
-                });
-            }
-        }
         andere => {
             let Some(farbe) = farbe_an_slot(andere) else {
                 return;
@@ -317,7 +214,7 @@ mod tests {
             alle.push(a);
             alle.push(b);
         }
-        for feste in [ZURUECK, INFO, START_STOPP, INTERVALL, SUCHZEIT, SPIELFELD, SPAWN, HOEHE] {
+        for feste in [ZURUECK, INFO, START_STOPP, INTERVALL, SUCHZEIT] {
             assert!(!alle.contains(&feste));
             alle.push(feste);
         }
